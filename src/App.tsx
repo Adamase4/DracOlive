@@ -1465,9 +1465,18 @@ export default function App() {
   // ============================================================================
 
   return (
-    <div className={`min-h-screen flex flex-col lg:flex-row font-sans-modern transition-colors duration-300 ${theme.bg}`}>
-      {/* ESTILS D'IMPRESSIÓ, TIPOGRAFIA DISPLAY I TRANSICIONS */}
+    <div className={`min-h-screen w-full flex flex-col lg:flex-row font-sans-modern transition-colors duration-300 ${theme.bg}`}>
+      {/* ESTILS D'IMPRESSIÓ, PANTALLA COMPLETA, TIPOGRAFIA DISPLAY I TRANSICIONS */}
       <style>{`
+        html, body, #root {
+          width: 100% !important;
+          max-width: 100% !important;
+          min-height: 100vh !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          display: block !important;
+          text-align: left !important;
+        }
         .font-sans-modern {
           font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
         }
@@ -1645,9 +1654,9 @@ export default function App() {
       {/* =====================================================================
           CONTINGUT PRINCIPAL + CAPÇALERA SUPERIOR
       ===================================================================== */}
-      <div className="flex-1 flex flex-col min-w-0 pb-20 lg:pb-0">
-        <header className={`sticky top-0 z-20 backdrop-blur-md border-b px-4 lg:px-8 py-3 ${theme.header}`}>
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div className="flex-1 flex flex-col min-w-0 w-full pb-20 lg:pb-0">
+        <header className={`sticky top-0 z-20 w-full backdrop-blur-md border-b px-4 sm:px-6 lg:px-10 py-3 ${theme.header}`}>
+          <div className="w-full max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
             {/* Esquerra: Logotip (sempre visible a portada o mòbil) + cerca ràpida Cmd+K */}
             <div className="flex items-center gap-3">
               <button
@@ -1782,7 +1791,7 @@ export default function App() {
         {/* ===================================================================
             COS DE CADA PESTANYA
         =================================================================== */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6">
+        <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
           <div key={activeTab} className="animate-tab-enter space-y-6">
           {/* -----------------------------------------------------------------
               1. PORTADA IMMERSIVA D'ALT IMPACTE
