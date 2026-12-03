@@ -79,6 +79,9 @@ import {
   Share2,
   FileJson
 } from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, writeBatch } from 'firebase/firestore';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -96,10 +99,55 @@ import {
 } from 'recharts';
 
 // ============================================================================
+// CONFIGURACIÓ DEL NÚVOL (FIRESTORE) PER A SINCRONITZACIÓ MULTIDISPOSITIU
+// ============================================================================
+// Si publiques a Vercel/GitHub, enganxa aquí dins les teves claus de Firebase
+// perquè l'ordinador i tots els mòbils de la Junta se sincronitzin sols:
+const MANUAL_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBa5CNX9QBfUR7XVIdJSJwAY6h5_rEBCAU',
+  authDomain: 'el-tresor-del-drac.firebaseapp.com',
+  projectId: 'el-tresor-del-drac',
+  storageBucket: 'el-tresor-del-drac.firebasestorage.app',
+  messagingSenderId: '697839585559',
+  appId: '1:697839585559:web:cc8569cda4363128cf4f52'
+};
+
+const resolveFirebaseConfig = (runtimeConfig = null) => {
+  if (runtimeConfig && runtimeConfig.apiKey && runtimeConfig.projectId) {
+    return runtimeConfig;
+  }
+  if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+    try {
+      const parsed = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+      if (parsed && parsed.apiKey) return parsed;
+    } catch (e) {}
+  }
+  if (MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId) {
+    return MANUAL_FIREBASE_CONFIG;
+  }
+  try {
+    const envRaw = import.meta?.env?.VITE_FIREBASE_CONFIG;
+    if (envRaw) {
+      const parsedEnv = JSON.parse(envRaw);
+      if (parsedEnv && parsedEnv.apiKey) return parsedEnv;
+    }
+    if (import.meta?.env?.VITE_FIREBASE_API_KEY && import.meta?.env?.VITE_FIREBASE_PROJECT_ID) {
+      return {
+        apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+        authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+        projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+        storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+        messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+        appId: import.meta.env.VITE_FIREBASE_APP_ID || ''
+      };
+    }
+  } catch (e) {}
+  return null;
+};
+
+// ============================================================================
 // DADES REALS DE L'EXCEL: "El Tresor del Drac – dades.xlsx" (83 MOVIMENTS)
 // ============================================================================
-
-const STORAGE_KEY = 'tresor_drac_state_v4';
 
 const INITIAL_EXERCICIS = [
   { any: 2026, estat: 'obert' },
@@ -422,74 +470,48 @@ function MiniSparkline({ data, color = '#eab308' }) {
 // ============================================================================
 
 export default function App() {
-  // --- Estat principal amb persistència local / núvol ---
-  const [movements, setMovements] = useState(() => {
+  // --- Estat principal sincronitzat en temps real amb Firestore ---
+  const [movements, setMovements] = useState(() => buildInitialMovements());
+  const [events, setEvents] = useState(() => INITIAL_ESDEVENIMENTS);
+  const [categories, setCategories] = useState(() => INITIAL_CATEGORIES);
+  const [exercicis, setExercicis] = useState(() => INITIAL_EXERCICIS);
+  const [auditLogs, setAuditLogs] = useState(() => INITIAL_AUDIT);
+  const [carryOverEnabled, setCarryOverEnabled] = useState(false);
+
+  // --- Estat de connexió al Núvol (Firebase / Firestore) ---
+  const [runtimeFirebaseCfg, setRuntimeFirebaseCfg] = useState(null);
+  const [firebaseUser, setFirebaseUser] = useState(null);
+  const [cloudStatus, setCloudStatus] = useState('unconfigured'); // 'unconfigured' | 'connecting' | 'synced' | 'error'
+  const [cloudErrorMsg, setCloudErrorMsg] = useState('');
+  const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const isApplyingRemoteRef = useRef(false);
+  const initialSeedDoneRef = useRef(false);
+
+  const activeFirebaseConfig = useMemo(
+    () => resolveFirebaseConfig(runtimeFirebaseCfg),
+    [runtimeFirebaseCfg]
+  );
+
+  const cloudAppId = useMemo(() => {
+    if (typeof __app_id !== 'undefined' && __app_id) return String(__app_id);
+    if (activeFirebaseConfig?.projectId) return `drac_${activeFirebaseConfig.projectId}`;
+    return 'el-tresor-del-drac';
+  }, [activeFirebaseConfig]);
+
+  const firebaseServices = useMemo(() => {
+    if (!activeFirebaseConfig) return null;
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.movements) && parsed.movements.length > 0) return parsed.movements;
-      }
-    } catch (e) {
-      // Fallback silenciós
+      const appName = `tresor-drac-${activeFirebaseConfig.projectId || 'default'}`;
+      const existing = getApps().find((a) => a.name === appName);
+      const app = existing || initializeApp(activeFirebaseConfig, appName);
+      return {
+        db: getFirestore(app),
+        auth: getAuth(app)
+      };
+    } catch (err) {
+      return null;
     }
-    return buildInitialMovements();
-  });
-
-  const [events, setEvents] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.events) && parsed.events.length > 0) return parsed.events;
-      }
-    } catch (e) {}
-    return INITIAL_ESDEVENIMENTS;
-  });
-
-  const [categories, setCategories] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.categories) && parsed.categories.length > 0) return parsed.categories;
-      }
-    } catch (e) {}
-    return INITIAL_CATEGORIES;
-  });
-
-  const [exercicis, setExercicis] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.exercicis) && parsed.exercicis.length > 0) return parsed.exercicis;
-      }
-    } catch (e) {}
-    return INITIAL_EXERCICIS;
-  });
-
-  const [auditLogs, setAuditLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.auditLogs)) return parsed.auditLogs;
-      }
-    } catch (e) {}
-    return INITIAL_AUDIT;
-  });
-
-  const [carryOverEnabled, setCarryOverEnabled] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Boolean(parsed.carryOverEnabled);
-      }
-    } catch (e) {}
-    return false;
-  });
+  }, [activeFirebaseConfig]);
 
   // --- Navegació, Tema, Rol i Xarxa ---
   const [activeTab, setActiveTab] = useState('portada');
@@ -590,18 +612,200 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Guardar automàticament a memòria cau local (suport offline)
+  // 1. Autenticació Firebase obligatòria abans de qualsevol consulta Firestore
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ movements, events, categories, exercicis, auditLogs, carryOverEnabled })
-      );
-      setLastSynced(nowStamp());
-    } catch (e) {
-      // Ignorar límit d'emmagatzematge
+    if (!firebaseServices?.auth) {
+      setCloudStatus('unconfigured');
+      setFirebaseUser(null);
+      return;
     }
-  }, [movements, events, categories, exercicis, auditLogs, carryOverEnabled]);
+    let cancelled = false;
+    setCloudStatus('connecting');
+    setCloudErrorMsg('');
+
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(firebaseServices.auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(firebaseServices.auth);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCloudStatus('error');
+          setCloudErrorMsg(err?.message || 'Error d’autenticació amb Firebase.');
+        }
+      }
+    };
+
+    initAuth();
+    const unsub = onAuthStateChanged(firebaseServices.auth, (user) => {
+      if (!cancelled) {
+        setFirebaseUser(user || null);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [firebaseServices]);
+
+  // 2. Subscripció en temps real (onSnapshot) a Moviments i Configuració de la Junta
+  useEffect(() => {
+    const db = firebaseServices?.db;
+    if (!db || !firebaseUser) return;
+
+    const movsCol = collection(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_movements');
+    const metaDoc = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_meta', 'config');
+
+    const unsubMovs = onSnapshot(
+      movsCol,
+      async (snapshot) => {
+        if (snapshot.empty && !initialSeedDoneRef.current) {
+          initialSeedDoneRef.current = true;
+          try {
+            const batch = writeBatch(db);
+            movements.forEach((m) => {
+              const ref = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_movements', String(m.id));
+              batch.set(ref, m);
+            });
+            batch.set(metaDoc, {
+              events,
+              categories,
+              exercicis,
+              auditLogs,
+              carryOverEnabled,
+              updatedAt: nowStamp()
+            });
+            await batch.commit();
+            setCloudStatus('synced');
+            setLastSynced(nowStamp());
+          } catch (err) {
+            setCloudStatus('error');
+            setCloudErrorMsg(err?.message || 'Error en inicialitzar les dades al núvol.');
+          }
+          return;
+        }
+
+        initialSeedDoneRef.current = true;
+        const remoteMovs = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data && data.id) remoteMovs.push(data);
+        });
+        isApplyingRemoteRef.current = true;
+        setMovements(remoteMovs);
+        setCloudStatus('synced');
+        setLastSynced(nowStamp());
+        setTimeout(() => {
+          isApplyingRemoteRef.current = false;
+        }, 50);
+      },
+      (error) => {
+        setCloudStatus('error');
+        setCloudErrorMsg(error?.message || 'Error de lectura en temps real de moviments.');
+      }
+    );
+
+    const unsubMeta = onSnapshot(
+      metaDoc,
+      (docSnap) => {
+        if (!docSnap.exists()) return;
+        const data = docSnap.data();
+        isApplyingRemoteRef.current = true;
+        if (Array.isArray(data.events) && data.events.length > 0) setEvents(data.events);
+        if (Array.isArray(data.categories) && data.categories.length > 0) setCategories(data.categories);
+        if (Array.isArray(data.exercicis) && data.exercicis.length > 0) setExercicis(data.exercicis);
+        if (Array.isArray(data.auditLogs)) setAuditLogs(data.auditLogs);
+        if (typeof data.carryOverEnabled === 'boolean') setCarryOverEnabled(data.carryOverEnabled);
+        setCloudStatus('synced');
+        setLastSynced(nowStamp());
+        setTimeout(() => {
+          isApplyingRemoteRef.current = false;
+        }, 50);
+      },
+      (error) => {
+        setCloudStatus('error');
+        setCloudErrorMsg(error?.message || 'Error de lectura de configuració al núvol.');
+      }
+    );
+
+    return () => {
+      unsubMovs();
+      unsubMeta();
+    };
+  }, [firebaseServices, firebaseUser, cloudAppId]);
+
+  // --- Funcions d'escriptura al Núvol (guardades per firebaseUser) ---
+  const syncMovementToCloud = async (mov) => {
+    const db = firebaseServices?.db;
+    if (!db || !firebaseUser || !mov) return;
+    try {
+      const ref = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_movements', String(mov.id));
+      await setDoc(ref, mov);
+      setLastSynced(nowStamp());
+    } catch (err) {
+      notify('Error en sincronitzar el moviment al núvol.', 'error');
+    }
+  };
+
+  const deleteMovementFromCloud = async (movId) => {
+    const db = firebaseServices?.db;
+    if (!db || !firebaseUser || !movId) return;
+    try {
+      const ref = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_movements', String(movId));
+      await deleteDoc(ref);
+      setLastSynced(nowStamp());
+    } catch (err) {
+      notify('Error en eliminar el moviment del núvol.', 'error');
+    }
+  };
+
+  const syncMetaToCloud = async (overrides = {}) => {
+    const db = firebaseServices?.db;
+    if (!db || !firebaseUser) return;
+    try {
+      const metaDoc = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_meta', 'config');
+      await setDoc(metaDoc, {
+        events: overrides.events ?? events,
+        categories: overrides.categories ?? categories,
+        exercicis: overrides.exercicis ?? exercicis,
+        auditLogs: overrides.auditLogs ?? auditLogs,
+        carryOverEnabled: overrides.carryOverEnabled ?? carryOverEnabled,
+        updatedAt: nowStamp()
+      });
+      setLastSynced(nowStamp());
+    } catch (err) {
+      notify('Error en sincronitzar la configuració al núvol.', 'error');
+    }
+  };
+
+  const pushAllStateToCloud = async (nextState = {}) => {
+    const db = firebaseServices?.db;
+    if (!db || !firebaseUser) return;
+    try {
+      const targetMovs = nextState.movements ?? movements;
+      const batch = writeBatch(db);
+      targetMovs.forEach((m) => {
+        const ref = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_movements', String(m.id));
+        batch.set(ref, m);
+      });
+      const metaDoc = doc(db, 'artifacts', cloudAppId, 'public', 'data', 'tresor_meta', 'config');
+      batch.set(metaDoc, {
+        events: nextState.events ?? events,
+        categories: nextState.categories ?? categories,
+        exercicis: nextState.exercicis ?? exercicis,
+        auditLogs: nextState.auditLogs ?? auditLogs,
+        carryOverEnabled: nextState.carryOverEnabled ?? carryOverEnabled,
+        updatedAt: nowStamp()
+      });
+      await batch.commit();
+      setLastSynced(nowStamp());
+    } catch (err) {
+      notify('Error en pujar la còpia completa al núvol.', 'error');
+    }
+  };
 
   // Escoltar estat real de xarxa + drecera Cmd/Ctrl + K
   useEffect(() => {
@@ -662,17 +866,19 @@ export default function App() {
   }, []);
 
   const addAudit = (accio, detall) => {
-    setAuditLogs((prev) => [
-      {
-        id: genId(),
-        dataHora: nowStamp(),
-        qui: role === 'Administrador' ? 'Junta' : 'Tresoreria',
-        rol: role,
-        accio,
-        detall
-      },
-      ...prev
-    ]);
+    const newEntry = {
+      id: genId(),
+      dataHora: nowStamp(),
+      qui: role === 'Administrador' ? 'Junta' : 'Tresoreria',
+      rol: role,
+      accio,
+      detall
+    };
+    setAuditLogs((prev) => {
+      const nextLogs = [newEntry, ...prev];
+      syncMetaToCloud({ auditLogs: nextLogs });
+      return nextLogs;
+    });
   };
 
   // --- Mapes ràpids ---
@@ -1106,12 +1312,27 @@ export default function App() {
           title: 'Restaurar còpia integral (.json)?',
           message: `Es restauraran ${parsed.movements.length} moviments (amb els seus tiquets adjunts), ${parsed.events.length} actes i ${parsed.categories.length} categories.`,
           onConfirm: () => {
+            const nextEvents = parsed.events;
+            const nextCats = parsed.categories;
+            const nextEx = Array.isArray(parsed.exercicis) ? parsed.exercicis : exercicis;
+            const nextLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : auditLogs;
+            const nextCarry = typeof parsed.carryOverEnabled === 'boolean' ? parsed.carryOverEnabled : carryOverEnabled;
+
             setMovements(parsed.movements);
-            setEvents(parsed.events);
-            setCategories(parsed.categories);
-            if (Array.isArray(parsed.exercicis)) setExercicis(parsed.exercicis);
-            if (Array.isArray(parsed.auditLogs)) setAuditLogs(parsed.auditLogs);
-            if (typeof parsed.carryOverEnabled === 'boolean') setCarryOverEnabled(parsed.carryOverEnabled);
+            setEvents(nextEvents);
+            setCategories(nextCats);
+            setExercicis(nextEx);
+            setAuditLogs(nextLogs);
+            setCarryOverEnabled(nextCarry);
+
+            pushAllStateToCloud({
+              movements: parsed.movements,
+              events: nextEvents,
+              categories: nextCats,
+              exercicis: nextEx,
+              auditLogs: nextLogs,
+              carryOverEnabled: nextCarry
+            });
             addAudit('Restaurar còpia JSON', `${parsed.movements.length} moviments restaurats des de ${file.name}`);
             notify(`Còpia integral restaurada (${parsed.movements.length} moviments)!`);
             setConfirmDialog(null);
@@ -1137,7 +1358,9 @@ export default function App() {
       notify(`L’exercici ${yr} ja existeix i s’ha seleccionat.`, 'info');
       return;
     }
-    setExercicis((prev) => [{ any: yr, estat: 'obert' }, ...prev].sort((a, b) => b.any - a.any));
+    const nextEx = [{ any: yr, estat: 'obert' }, ...exercicis].sort((a, b) => b.any - a.any);
+    setExercicis(nextEx);
+    syncMetaToCloud({ exercicis: nextEx });
     setSelectedYear(String(yr));
     setActaYear(yr);
     addAudit('Crear exercici', `Nou exercici comptable ${yr} obert`);
@@ -1157,7 +1380,9 @@ export default function App() {
       return;
     }
     const nextVal = !target[field];
-    setMovements((prev) => prev.map((m) => (m.id === id ? { ...m, [field]: nextVal } : m)));
+    const updatedMov = { ...target, [field]: nextVal };
+    setMovements((prev) => prev.map((m) => (m.id === id ? updatedMov : m)));
+    syncMovementToCloud(updatedMov);
 
     if (field === 'retornar') {
       addAudit(
@@ -1189,17 +1414,15 @@ export default function App() {
 
     // Assegurar que l'any existeix a exercicis
     if (!exercicis.some((ex) => Number(ex.any) === yearNum)) {
-      setExercicis((prev) => [{ any: yearNum, estat: 'obert' }, ...prev].sort((a, b) => b.any - a.any));
+      const nextEx = [{ any: yearNum, estat: 'obert' }, ...exercicis].sort((a, b) => b.any - a.any);
+      setExercicis(nextEx);
+      syncMetaToCloud({ exercicis: nextEx });
     }
 
     if (editingMovement) {
-      setMovements((prev) =>
-        prev.map((m) =>
-          m.id === editingMovement.id
-            ? { ...m, ...formData, any: yearNum, import: Number(formData.import) }
-            : m
-        )
-      );
+      const updatedMov = { ...editingMovement, ...formData, any: yearNum, import: Number(formData.import) };
+      setMovements((prev) => prev.map((m) => (m.id === editingMovement.id ? updatedMov : m)));
+      syncMovementToCloud(updatedMov);
       addAudit('Editar moviment', `${editingMovement.id} · ${formData.concepte} · ${formatEUR(formData.import)}`);
       notify('Moviment actualitzat correctament.');
     } else {
@@ -1210,6 +1433,7 @@ export default function App() {
         import: Number(formData.import)
       };
       setMovements((prev) => [newMov, ...prev]);
+      syncMovementToCloud(newMov);
       addAudit('Crear moviment', `${newMov.id} · ${newMov.concepte} · ${formatEUR(newMov.import)}`);
       notify('Nou moviment registrat al tresor.');
     }
@@ -1232,6 +1456,7 @@ export default function App() {
       message: `S'eliminarà "${mov.concepte}" (${formatEUR(mov.import)}) del dia ${formatDateCA(mov.data)}. Aquesta acció quedarà registrada a l'historial.`,
       onConfirm: () => {
         setMovements((prev) => prev.filter((m) => m.id !== mov.id));
+        deleteMovementFromCloud(mov.id);
         if (detailMovementId === mov.id) setDetailMovementId(null);
         addAudit('Eliminar moviment', `${mov.id} · ${mov.concepte} · ${formatEUR(mov.import)}`);
         notify('Moviment eliminat.', 'info');
@@ -1261,12 +1486,16 @@ export default function App() {
     }
 
     if (actionType === 'markPaid') {
-      setMovements((prev) => prev.map((m) => (selectedIds.includes(m.id) ? { ...m, pagat: true } : m)));
+      const updatedList = movements.map((m) => (selectedIds.includes(m.id) ? { ...m, pagat: true } : m));
+      setMovements(updatedList);
+      updatedList.filter((m) => selectedIds.includes(m.id)).forEach((m) => syncMovementToCloud(m));
       addAudit('Acció en lot', `${selectedIds.length} moviments marcats com a pagats`);
       notify(`${selectedIds.length} moviments marcats com a pagats.`);
       setSelectedIds([]);
     } else if (actionType === 'markReturned') {
-      setMovements((prev) => prev.map((m) => (selectedIds.includes(m.id) ? { ...m, retornar: false } : m)));
+      const updatedList = movements.map((m) => (selectedIds.includes(m.id) ? { ...m, retornar: false } : m));
+      setMovements(updatedList);
+      updatedList.filter((m) => selectedIds.includes(m.id)).forEach((m) => syncMovementToCloud(m));
       addAudit('Acció en lot', `${selectedIds.length} moviments marcats com a retornats`);
       notify(`${selectedIds.length} moviments marcats com a retornats.`);
       setSelectedIds([]);
@@ -1275,9 +1504,11 @@ export default function App() {
         title: `Eliminar ${selectedIds.length} moviments?`,
         message: 'Aquesta operació esborrarà tots els moviments seleccionats de forma permanent.',
         onConfirm: () => {
-          setMovements((prev) => prev.filter((m) => !selectedIds.includes(m.id)));
-          addAudit('Eliminar en lot', `${selectedIds.length} moviments eliminats`);
-          notify(`${selectedIds.length} moviments eliminats.`, 'info');
+          const toRemove = [...selectedIds];
+          setMovements((prev) => prev.filter((m) => !toRemove.includes(m.id)));
+          toRemove.forEach((id) => deleteMovementFromCloud(id));
+          addAudit('Eliminar en lot', `${toRemove.length} moviments eliminats`);
+          notify(`${toRemove.length} moviments eliminats.`, 'info');
           setSelectedIds([]);
           setConfirmDialog(null);
         }
@@ -1401,6 +1632,7 @@ export default function App() {
           return;
         }
         setMovements((prev) => [...imported, ...prev]);
+        imported.forEach((m) => syncMovementToCloud(m));
         addAudit('Importar CSV', `${imported.length} moviments importats des de ${file.name}`);
         notify(`S'han importat ${imported.length} moviments correctament.`);
       } catch (err) {
@@ -1415,10 +1647,17 @@ export default function App() {
       title: 'Restaurar les 83 dades originals de l’Excel?',
       message: 'Es restabliran els 83 moviments verificats (20 del 2025 i 63 del 2026), els 12 actes i les 10 categories oficials.',
       onConfirm: () => {
-        setMovements(buildInitialMovements());
+        const initMovs = buildInitialMovements();
+        setMovements(initMovs);
         setEvents(INITIAL_ESDEVENIMENTS);
         setCategories(INITIAL_CATEGORIES);
         setExercicis(INITIAL_EXERCICIS);
+        pushAllStateToCloud({
+          movements: initMovs,
+          events: INITIAL_ESDEVENIMENTS,
+          categories: INITIAL_CATEGORIES,
+          exercicis: INITIAL_EXERCICIS
+        });
         addAudit('Restaurar dades Excel', '83 moviments originals restaurats i verificats');
         notify('Dades completes de l’Excel (83 moviments) restaurades!');
         setConfirmDialog(null);
@@ -1627,16 +1866,26 @@ export default function App() {
 
             <div className="flex items-center justify-between gap-2">
               <button
-                onClick={() => setSimulatedOffline((s) => !s)}
+                onClick={() => setCloudModalOpen(true)}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-semibold border transition-colors ${
-                  effectiveOnline
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                  cloudStatus === 'synced'
+                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                    : cloudStatus === 'connecting'
+                    ? 'bg-yellow-500/15 border-yellow-500/35 text-yellow-300'
                     : 'bg-amber-500/20 border-amber-500/40 text-amber-300'
                 }`}
-                title="Commuta mode offline per a correfocs o barres sense cobertura"
+                title="Estat de sincronització en temps real entre ordinador i mòbil"
               >
-                {effectiveOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-                {!sidebarCollapsed && <span>{effectiveOnline ? 'En línia' : 'Mode Offline'}</span>}
+                {cloudStatus === 'synced' ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
+                {!sidebarCollapsed && (
+                  <span>
+                    {cloudStatus === 'synced'
+                      ? 'Núvol actiu'
+                      : cloudStatus === 'connecting'
+                      ? 'Connectant...'
+                      : 'Connectar Núvol'}
+                  </span>
+                )}
               </button>
 
               <button
@@ -1722,7 +1971,11 @@ export default function App() {
 
               {selectedYear !== 'Tots' && (
                 <button
-                  onClick={() => setCarryOverEnabled((v) => !v)}
+                  onClick={() => {
+                    const nextVal = !carryOverEnabled;
+                    setCarryOverEnabled(nextVal);
+                    syncMetaToCloud({ carryOverEnabled: nextVal });
+                  }}
                   className={`hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
                     carryOverEnabled
                       ? 'bg-yellow-400/20 border-yellow-400/50 text-yellow-400'
@@ -1734,6 +1987,22 @@ export default function App() {
                   <span>{carryOverEnabled ? 'Saldo arrossegat: SÍ' : 'Arrossegar saldo'}</span>
                 </button>
               )}
+
+              {/* Estat de Sincronització al Núvol (PC <-> Mòbil) */}
+              <button
+                onClick={() => setCloudModalOpen(true)}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                  cloudStatus === 'synced'
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                    : 'bg-yellow-400/15 border-yellow-400/40 text-yellow-400'
+                }`}
+                title="Sincronització en temps real entre ordinador i mòbil"
+              >
+                {cloudStatus === 'synced' ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">
+                  {cloudStatus === 'synced' ? 'Sincronitzat' : 'Núvol'}
+                </span>
+              </button>
 
               {/* Botó Escàner OCR */}
               {canEdit && (
@@ -3643,11 +3912,11 @@ export default function App() {
                           <button
                             onClick={() => {
                               const nextStat = isClosed ? 'obert' : 'tancat';
-                              setExercicis((prev) =>
-                                prev.map((ex) =>
-                                  Number(ex.any) === Number(actaYear) ? { ...ex, estat: nextStat } : ex
-                                )
+                              const nextEx = exercicis.map((ex) =>
+                                Number(ex.any) === Number(actaYear) ? { ...ex, estat: nextStat } : ex
                               );
+                              setExercicis(nextEx);
+                              syncMetaToCloud({ exercicis: nextEx });
                               addAudit(
                                 isClosed ? 'Reobrir exercici' : 'Tancar exercici',
                                 `Exercici ${actaYear} marcat com a ${nextStat.toUpperCase()}`
@@ -3987,11 +4256,9 @@ export default function App() {
           }}
           onToggleFlag={(field) => toggleMovementFlag(detailMovement.id, field)}
           onAddAttachment={(att) => {
-            setMovements((prev) =>
-              prev.map((m) =>
-                m.id === detailMovement.id ? { ...m, adjunts: [...(m.adjunts || []), att] } : m
-              )
-            );
+            const updatedMov = { ...detailMovement, adjunts: [...(detailMovement.adjunts || []), att] };
+            setMovements((prev) => prev.map((m) => (m.id === detailMovement.id ? updatedMov : m)));
+            syncMovementToCloud(updatedMov);
             addAudit('Adjuntar justificant', `${detailMovement.id} · ${att.nom}`);
             notify('Justificant adjuntat correctament.');
           }}
@@ -4012,12 +4279,16 @@ export default function App() {
           }}
           onSave={handleSaveMovement}
           onQuickAddEvent={(newEv) => {
-            setEvents((prev) => [...prev, newEv]);
+            const nextEvents = [...events, newEv];
+            setEvents(nextEvents);
+            syncMetaToCloud({ events: nextEvents });
             addAudit('Crear acte', `${newEv.codi} · ${newEv.nom}`);
             notify(`Acte "${newEv.nom}" creat!`);
           }}
           onQuickAddCategory={(newCat) => {
-            setCategories((prev) => [...prev, newCat]);
+            const nextCats = [...categories, newCat];
+            setCategories(nextCats);
+            syncMetaToCloud({ categories: nextCats });
             addAudit('Crear categoria', `${newCat.codi} · ${newCat.nom}`);
             notify(`Categoria "${newCat.nom}" creada!`);
           }}
@@ -4049,6 +4320,7 @@ export default function App() {
               adjunts: []
             };
             setMovements((prev) => [adj, ...prev]);
+            syncMovementToCloud(adj);
             addAudit('Arqueig de caixa', `Ajust registrat per diferència de ${formatEUR(diff)}`);
             notify(`Ajust de caixa registrat (${formatEUR(diff)}).`);
             setCashCountOpen(false);
@@ -4099,6 +4371,8 @@ export default function App() {
               adjunts: []
             };
             setMovements((prev) => [inMov, outMov, ...prev]);
+            syncMovementToCloud(inMov);
+            syncMovementToCloud(outMov);
             addAudit('Traspàs intern', `${formatEUR(amount)} de ${fromMethod} a ${toMethod}`);
             notify(`Traspàs de ${formatEUR(amount)} registrat!`);
             setTransferModalOpen(false);
@@ -4116,11 +4390,15 @@ export default function App() {
           }}
           onSave={(evData) => {
             if (editingEvent) {
-              setEvents((prev) => prev.map((e) => (e.codi === editingEvent.codi ? evData : e)));
+              const nextEvents = events.map((e) => (e.codi === editingEvent.codi ? evData : e));
+              setEvents(nextEvents);
+              syncMetaToCloud({ events: nextEvents });
               addAudit('Editar acte', `${evData.codi} · ${evData.nom}`);
               notify('Acte i pressupost actualitzats.');
             } else {
-              setEvents((prev) => [...prev, evData]);
+              const nextEvents = [...events, evData];
+              setEvents(nextEvents);
+              syncMetaToCloud({ events: nextEvents });
               addAudit('Crear acte', `${evData.codi} · ${evData.nom}`);
               notify(`Nou acte "${evData.nom}" creat.`);
             }
@@ -4140,17 +4418,45 @@ export default function App() {
           }}
           onSave={(catData) => {
             if (editingCategory) {
-              setCategories((prev) => prev.map((c) => (c.codi === editingCategory.codi ? catData : c)));
+              const nextCats = categories.map((c) => (c.codi === editingCategory.codi ? catData : c));
+              setCategories(nextCats);
+              syncMetaToCloud({ categories: nextCats });
               addAudit('Editar categoria', `${catData.codi} · ${catData.nom}`);
               notify('Categoria actualitzada.');
             } else {
-              setCategories((prev) => [...prev, catData]);
+              const nextCats = [...categories, catData];
+              setCategories(nextCats);
+              syncMetaToCloud({ categories: nextCats });
               addAudit('Crear categoria', `${catData.codi} · ${catData.nom}`);
               notify(`Nova categoria "${catData.nom}" creada.`);
             }
             setCategoryModalOpen(false);
             setEditingCategory(null);
           }}
+        />
+      )}
+
+      {/* =====================================================================
+          MODAL: SINCRONITZACIÓ EN TEMPS REAL AL NÚVOL (PC <-> MÒBIL)
+      ===================================================================== */}
+      {cloudModalOpen && (
+        <CloudSyncModal
+          theme={theme}
+          cloudStatus={cloudStatus}
+          cloudErrorMsg={cloudErrorMsg}
+          projectId={activeFirebaseConfig?.projectId || ''}
+          userId={firebaseUser?.uid || ''}
+          lastSynced={lastSynced}
+          onApplyConfig={(cfgObj) => {
+            initialSeedDoneRef.current = false;
+            setRuntimeFirebaseCfg(cfgObj);
+            notify('Connectant amb la base de dades al núvol...', 'info');
+          }}
+          onForcePush={() => {
+            pushAllStateToCloud();
+            notify('Totes les dades actuals s’han pujat al núvol!');
+          }}
+          onClose={() => setCloudModalOpen(false)}
         />
       )}
 
@@ -4438,6 +4744,142 @@ export default function App() {
 // ============================================================================
 // SUBCOMPONENTS MODULARS (DINS DEL MATEIX FITXER)
 // ============================================================================
+
+function CloudSyncModal({
+  theme,
+  cloudStatus,
+  cloudErrorMsg,
+  projectId,
+  userId,
+  lastSynced,
+  onApplyConfig,
+  onForcePush,
+  onClose
+}) {
+  const [rawInput, setRawInput] = useState('');
+  const [parseError, setParseError] = useState('');
+
+  const handleConnect = (e) => {
+    e.preventDefault();
+    setParseError('');
+    try {
+      let text = rawInput.trim();
+      // Permet enganxar tant JSON pur com l'objecte JS de Firebase Console (apiKey: "...", ...)
+      if (text.includes('firebaseConfig')) {
+        const match = text.match(/\{[\s\S]*\}/);
+        if (match) text = match[0];
+      }
+      const normalized = text
+        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+        .replace(/'/g, '"')
+        .replace(/,\s*}/g, '}');
+      const parsed = JSON.parse(normalized);
+      if (!parsed.apiKey || !parsed.projectId) {
+        setParseError('Falten camps obligatoris (apiKey i projectId).');
+        return;
+      }
+      onApplyConfig(parsed);
+    } catch (err) {
+      setParseError('No s’ha pogut llegir la configuració. Enganxa l’objecte { apiKey: "...", projectId: "..." } de Firebase.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+      <div className={`max-w-lg w-full rounded-3xl border p-6 space-y-4 shadow-2xl my-auto ${theme.cardStatic}`}>
+        <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="flex items-center gap-2.5">
+            <Cloud className="w-5 h-5 text-yellow-400" />
+            <h3 className="font-black text-lg">Sincronització al Núvol (PC ↔ Mòbil)</h3>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/10">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Estat actual */}
+        <div className={`p-4 rounded-2xl border space-y-2 text-xs ${theme.subCard}`}>
+          <div className="flex items-center justify-between">
+            <span className="font-bold">Estat actual:</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-extrabold ${
+                cloudStatus === 'synced'
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : cloudStatus === 'connecting'
+                  ? 'bg-yellow-500/20 text-yellow-400'
+                  : 'bg-amber-500/20 text-amber-400'
+              }`}
+            >
+              {cloudStatus === 'synced'
+                ? '✓ Sincronitzat en temps real'
+                : cloudStatus === 'connecting'
+                ? 'Connectant...'
+                : cloudStatus === 'error'
+                ? 'Error de connexió'
+                : 'Pendent de configurar'}
+            </span>
+          </div>
+          {projectId && (
+            <div className="flex justify-between">
+              <span className={theme.muted}>Projecte Firebase:</span>
+              <span className="font-mono font-bold">{projectId}</span>
+            </div>
+          )}
+          {userId && (
+            <div className="flex justify-between gap-2">
+              <span className={theme.muted}>Sessió ID:</span>
+              <span className="font-mono text-[11px] truncate">{userId}</span>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <span className={theme.muted}>Última actualització:</span>
+            <span className="font-mono">{lastSynced}</span>
+          </div>
+        </div>
+
+        {cloudErrorMsg && (
+          <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs">
+            {cloudErrorMsg}
+          </div>
+        )}
+
+        {cloudStatus === 'synced' ? (
+          <div className="space-y-3 text-xs">
+            <p className={`leading-relaxed ${theme.muted}`}>
+              Tots els moviments, tiquets, actes i liquidacions que facis des de l’ordinador apareixeran a l’instant al mòbil (i viceversa).
+            </p>
+            <button
+              onClick={onForcePush}
+              className="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold"
+            >
+              Forçar resincronització completa al núvol
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleConnect} className="space-y-3 text-xs">
+            <p className={`leading-relaxed ${theme.muted}`}>
+              Per activar la sincronització permanent a la teva web de Vercel, enganxa l’objecte <code>firebaseConfig</code> del teu projecte gratuït de <strong>Firebase (Firestore + Auth Anònima)</strong>:
+            </p>
+            <textarea
+              rows={5}
+              value={rawInput}
+              onChange={(e) => setRawInput(e.target.value)}
+              placeholder={'{\n  apiKey: "AIzaSy...",\n  authDomain: "el-tresor-drac.firebaseapp.com",\n  projectId: "el-tresor-drac"\n}'}
+              className={`w-full p-3 rounded-xl border font-mono text-[11px] ${theme.input}`}
+            />
+            {parseError && <div className="text-rose-400 font-bold">{parseError}</div>}
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold"
+            >
+              Connectar ara i sincronitzar
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function BreakdownDrawer({
   config,
