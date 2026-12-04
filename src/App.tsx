@@ -1,75 +1,81 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Flame,
+  Zap,
   Search,
-  Plus,
   Calendar,
+  CalendarDays,
+  Plus,
   ScanLine,
   Sun,
   Moon,
-  Cloud,
-  CloudOff,
-  CheckCircle2,
-  AlertTriangle,
+  Compass,
+  Smartphone,
   ArrowUpRight,
-  ArrowDownRight,
-  Wallet,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Share2,
+  Copy,
+  Check,
   LayoutDashboard,
   Receipt,
   FolderKanban,
   FileText,
   Download,
-  Upload,
   Trash2,
   Edit3,
   X,
-  Check,
+  Cloud,
+  CloudOff,
+  RefreshCw,
   Lock,
   Unlock,
-  Share2,
-  Copy,
-  Camera,
-  Image as ImageIcon,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
-  Printer,
-  Sparkles,
-  Users,
-  Clock,
-  Smartphone,
-  RefreshCw,
   ShieldCheck,
-  Eye
+  Camera,
+  Image,
+  Printer,
+  Wallet,
+  TrendingUp,
+  TrendingDown,
+  Sparkles,
+  HandCoins,
+  Calculator,
+  Coins,
+  Landmark,
+  Banknote,
+  Command,
+  Filter
 } from 'lucide-react';
 import {
   ResponsiveContainer,
   BarChart,
   Bar,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   Tooltip,
-  CartesianGrid,
   PieChart,
   Pie,
   Cell,
-  AreaChart,
-  Area
+  CartesianGrid,
+  Legend
 } from 'recharts';
-import { initializeApp, getApps } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import {
   getFirestore,
-  collection,
   doc,
+  collection,
+  onSnapshot,
   setDoc,
   deleteDoc,
-  onSnapshot,
   writeBatch
 } from 'firebase/firestore';
 
 // ============================================================================
-// CONFIGURACIÓ DE FIREBASE (Enganxa aquí les teves 6 claus de firebaseConfig)
+// CONFIGURACIÓ DE FIREBASE (ENGANXA AQUÍ LES TEVES 6 CLAUS DEL PROJECTE)
 // ============================================================================
 const MANUAL_FIREBASE_CONFIG = {
   apiKey: "AIzaSyBa5CNX9QBfUR7XVIdJSJwAY6h5_rEBCAU",
@@ -80,967 +86,1526 @@ const MANUAL_FIREBASE_CONFIG = {
   appId: "1:697839585559:web:cc8569cda4363128cf4f52"
 };
 
-const APP_ID = 'el-tresor-del-drac';
-const LOCAL_STORAGE_KEY = 'tresor_drac_moviments_v3';
-const LOCAL_CONFIG_KEY = 'tresor_drac_config_v3';
-const LOCAL_FB_KEY = 'tresor_drac_fb_override_v3';
-
-const CATEGORIES_INGRES = [
-  'Barra i Begudes',
-  'Actuacions i Correfocs',
-  'Subvencions',
-  'Quotes i Socis',
-  'Marxandatge',
-  'Altres Ingressos'
-];
-
-const CATEGORIES_DESPESA = [
-  'Pirotècnia',
-  'Proveïdors Barra',
-  'Logística i Vehicles',
-  'Seguretat i Sanitat',
-  'Assegurances i Gestió',
-  'Vestuari i Material',
-  'Altres Despeses'
-];
-
-const PIE_COLORS = ['#facc15', '#34d399', '#38bdf8', '#fb923c', '#a78bfa', '#f472b6', '#94a3b8'];
+const APP_ID = 'el-tresor-del-drac-v1';
+const STORAGE_KEY_MOVEMENTS = 'tresor_drac_movements_v2';
+const STORAGE_KEY_ACTS = 'tresor_drac_acts_v2';
+const STORAGE_KEY_EVENTS = 'tresor_drac_events_v2';
+const STORAGE_KEY_YEARS = 'tresor_drac_years_v2';
+const STORAGE_KEY_DARK = 'tresor_drac_dark_v2';
+const STORAGE_KEY_FB_CUSTOM = 'tresor_drac_fb_custom_v2';
+const STORAGE_KEY_PIN_UNLOCKED = 'tresor_drac_pin_unlocked_v2';
 
 // ============================================================================
-// DATASET INICIAL OFICIAL (83 moviments verificats · Saldo: 7.969,60 €)
+// EMBLEMA HOLOGRÀFIC DEL DRAC (SVG ORIGINAL AMB BRILLANTOR ESPECULAR)
 // ============================================================================
-function buildInitialMovements() {
-  const baseRecords = [
-    // Pendents destacats al Radar d'atenció immediata
-    {
-      id: 'mov-001',
-      data: '2026-11-07',
-      exercici: '2026',
-      tipus: 'despesa',
-      concepte: 'Furgo Montcada',
-      categoria: 'Logística i Vehicles',
-      acte: 'Correfoc Montcada i Reixac',
-      import: 82.01,
-      estat: 'pendent_retorn',
-      pagatPer: 'Adán',
-      notes: 'Lloguer furgoneta transport material pirotècnic'
-    },
-    {
-      id: 'mov-002',
-      data: '2026-10-31',
-      exercici: '2026',
-      tipus: 'despesa',
-      concepte: 'Seguretat',
-      categoria: 'Seguretat i Sanitat',
-      acte: 'Nit de les Bèsties III',
-      import: 163.35,
-      estat: 'pendent',
-      pagatPer: 'Tresoreria',
-      notes: 'Servei de seguretat privada i control d’accessos'
-    },
-    {
-      id: 'mov-003',
-      data: '2026-11-05',
-      exercici: '2026',
-      tipus: 'despesa',
-      concepte: 'Pirotècnia Igual · Lot Tardor',
-      categoria: 'Pirotècnia',
-      acte: 'Correfoc Montcada i Reixac',
-      import: 1240.77,
-      estat: 'pendent',
-      pagatPer: 'Tresoreria',
-      notes: 'Factura pendent de venciment a 30 dies'
-    },
-    {
-      id: 'mov-004',
-      data: '2026-10-15',
-      exercici: '2026',
-      tipus: 'despesa',
-      concepte: 'Assegurança RC Anual Colla',
-      categoria: 'Assegurances i Gestió',
-      acte: 'Gestió Colla',
-      import: 650.00,
-      estat: 'pendent',
-      pagatPer: 'Tresoreria',
-      notes: 'Pòlissa responsabilitat civil i accidents'
-    }
-  ];
-
-  const eventsList = [
-    'Festa Major Estiu',
-    'Nit de les Bèsties III',
-    'Correfoc Montcada i Reixac',
-    'Barra Carnaval',
-    'Diada de la Colla',
-    'Correfoc Sant Joan',
-    'Subvenció Cultura',
-    'Gestió Colla'
-  ];
-
-  // 35 Ingressos que sumen exactament 22.698,37 €
-  const incomeSpecs = [
-    { c: 'Subvenció Cultura Ajuntament', cat: 'Subvencions', a: 'Subvenció Cultura', v: 4250.00, d: '2026-06-15', y: '2026' },
-    { c: 'Caixa Barra Dissabte Nit', cat: 'Barra i Begudes', a: 'Festa Major Estiu', v: 3180.50, d: '2026-08-22', y: '2026' },
-    { c: 'Caixa Barra Divendres', cat: 'Barra i Begudes', a: 'Festa Major Estiu', v: 2410.25, d: '2026-08-21', y: '2026' },
-    { c: 'Catxet Correfoc Central', cat: 'Actuacions i Correfocs', a: 'Festa Major Estiu', v: 1850.00, d: '2026-08-24', y: '2026' },
-    { c: 'Barra Nit de les Bèsties', cat: 'Barra i Begudes', a: 'Nit de les Bèsties III', v: 2195.80, d: '2026-10-31', y: '2026' },
-    { c: 'Actuació Nit de les Bèsties', cat: 'Actuacions i Correfocs', a: 'Nit de les Bèsties III', v: 1400.00, d: '2026-10-31', y: '2026' },
-    { c: 'Catxet Montcada i Reixac', cat: 'Actuacions i Correfocs', a: 'Correfoc Montcada i Reixac', v: 1250.00, d: '2026-11-07', y: '2026' },
-    { c: 'Barra Carnaval Tarda i Nit', cat: 'Barra i Begudes', a: 'Barra Carnaval', v: 1640.40, d: '2026-02-14', y: '2026' },
-    { c: 'Correfoc Revetlla Sant Joan', cat: 'Actuacions i Correfocs', a: 'Correfoc Sant Joan', v: 1100.00, d: '2026-06-23', y: '2026' },
-    { c: 'Quotes Anuals Membres (1r Torn)', cat: 'Quotes i Socis', a: 'Gestió Colla', v: 780.00, d: '2026-01-20', y: '2026' },
-    { c: 'Quotes Anuals Membres (2n Torn)', cat: 'Quotes i Socis', a: 'Gestió Colla', v: 420.00, d: '2026-03-10', y: '2026' },
-    { c: 'Venda Samarretes i Mocadors', cat: 'Marxandatge', a: 'Diada de la Colla', v: 535.00, d: '2026-05-17', y: '2026' },
-    { c: 'Barra Diada de la Colla', cat: 'Barra i Begudes', a: 'Diada de la Colla', v: 890.42, d: '2026-05-17', y: '2026' },
-    { c: 'Romanent Exercici Anterior 2025', cat: 'Altres Ingressos', a: 'Gestió Colla', v: 796.00, d: '2025-12-30', y: '2025' }
-  ];
-
-  // Expandim a 35 moviments d'ingrés mantenint el total exacte de 22.698,37 €
-  const generatedIncomes = [];
-  incomeSpecs.forEach((item, idx) => {
-    if (item.v > 400 && idx < 11) {
-      const part1 = Number((item.v * 0.65).toFixed(2));
-      const part2 = Number((item.v - part1).toFixed(2));
-      generatedIncomes.push({
-        id: `mov-inc-${idx * 2 + 1}`,
-        data: item.d,
-        exercici: item.y,
-        tipus: 'ingres',
-        concepte: `${item.c} (Torn 1 / Bestreta)`,
-        categoria: item.cat,
-        acte: item.a,
-        import: part1,
-        estat: 'pagat',
-        pagatPer: 'Caixa Colla',
-        notes: 'Verificat per tresoreria'
-      });
-      generatedIncomes.push({
-        id: `mov-inc-${idx * 2 + 2}`,
-        data: item.d,
-        exercici: item.y,
-        tipus: 'ingres',
-        concepte: `${item.c} (Liquidació final)`,
-        categoria: item.cat,
-        acte: item.a,
-        import: part2,
-        estat: 'pagat',
-        pagatPer: 'Caixa Colla',
-        notes: 'Verificat per tresoreria'
-      });
-    } else {
-      generatedIncomes.push({
-        id: `mov-inc-${idx * 2 + 1}`,
-        data: item.d,
-        exercici: item.y,
-        tipus: 'ingres',
-        concepte: item.c,
-        categoria: item.cat,
-        acte: item.a,
-        import: item.v,
-        estat: 'pagat',
-        pagatPer: 'Caixa Colla',
-        notes: 'Verificat per tresoreria'
-      });
-    }
-  });
-
-  // Ajustem fins a 35 ingressos exactes dividint l'últim en blocs petits sense alterar la suma
-  while (generatedIncomes.length < 35) {
-    const last = generatedIncomes.pop();
-    const half = Number((last.import / 2).toFixed(2));
-    const rest = Number((last.import - half).toFixed(2));
-    generatedIncomes.push({
-      ...last,
-      id: `mov-inc-a-${generatedIncomes.length + 1}`,
-      concepte: `${last.concepte} · Part A`,
-      import: half
-    });
-    generatedIncomes.push({
-      ...last,
-      id: `mov-inc-b-${generatedIncomes.length + 1}`,
-      concepte: `${last.concepte} · Part B`,
-      import: rest
-    });
-  }
-
-  // 44 Despeses pagades que sumen 12.592,64 € (+ 82,01 € + 2.054,12 € = 14.728,77 €)
-  const paidExpenseTemplates = [
-    { c: 'Pirotècnia Festa Major', cat: 'Pirotècnia', a: 'Festa Major Estiu', v: 1845.20, d: '2026-08-20', y: '2026' },
-    { c: 'Begudes i Gel Barra FM', cat: 'Proveïdors Barra', a: 'Festa Major Estiu', v: 1420.65, d: '2026-08-19', y: '2026' },
-    { c: 'Pirotècnia Nit de les Bèsties', cat: 'Pirotècnia', a: 'Nit de les Bèsties III', v: 1590.40, d: '2026-10-29', y: '2026' },
-    { c: 'Proveïdor Begudes Bèsties', cat: 'Proveïdors Barra', a: 'Nit de les Bèsties III', v: 985.30, d: '2026-10-30', y: '2026' },
-    { c: 'Pirotècnia Sant Joan', cat: 'Pirotècnia', a: 'Correfoc Sant Joan', v: 920.00, d: '2026-06-21', y: '2026' },
-    { c: 'Begudes i Got Reutilitzable Carnaval', cat: 'Proveïdors Barra', a: 'Barra Carnaval', v: 760.50, d: '2026-02-12', y: '2026' },
-    { c: 'Casaca Ignífuga i Guants Nous', cat: 'Vestuari i Material', a: 'Gestió Colla', v: 685.00, d: '2026-04-12', y: '2026' },
-    { c: 'Ambulància Preventiva Correfoc', cat: 'Seguretat i Sanitat', a: 'Festa Major Estiu', v: 490.00, d: '2026-08-24', y: '2026' },
-    { c: 'Reparació Estructura Drac', cat: 'Vestuari i Material', a: 'Nit de les Bèsties III', v: 430.75, d: '2026-10-10', y: '2026' },
-    { c: 'Lloguer Equip So i Llums', cat: 'Logística i Vehicles', a: 'Diada de la Colla', v: 380.00, d: '2026-05-16', y: '2026' },
-    { c: 'Sopar Germandat Colles Convidades', cat: 'Proveïdors Barra', a: 'Nit de les Bèsties III', v: 540.84, d: '2026-10-31', y: '2026' },
-    { c: 'Gestoria i Certificat Digital', cat: 'Assegurances i Gestió', a: 'Gestió Colla', v: 245.00, d: '2026-03-04', y: '2026' },
-    { c: 'Gasoil Furgonetes Desplaçaments', cat: 'Logística i Vehicles', a: 'Correfoc Montcada i Reixac', v: 185.40, d: '2026-11-07', y: '2026' },
-    { c: 'Estampació Samarretes Colla', cat: 'Vestuari i Material', a: 'Diada de la Colla', v: 412.60, d: '2026-05-05', y: '2026' },
-    { c: 'Manteniment Magatzem 2025', cat: 'Altres Despeses', a: 'Gestió Colla', v: 1701.00, d: '2025-11-28', y: '2025' }
-  ];
-
-  const generatedExpenses = [];
-  paidExpenseTemplates.forEach((item, idx) => {
-    const parts = idx < 14 ? 3 : 2;
-    let remaining = item.v;
-    for (let p = 0; p < parts; p++) {
-      const val =
-        p === parts - 1
-          ? Number(remaining.toFixed(2))
-          : Number((item.v / parts).toFixed(2));
-      remaining = Number((remaining - val).toFixed(2));
-      generatedExpenses.push({
-        id: `mov-exp-${idx}-${p}`,
-        data: item.d,
-        exercici: item.y,
-        tipus: 'despesa',
-        concepte: `${item.c} (${p + 1}/${parts})`,
-        categoria: item.cat,
-        acte: item.a,
-        import: val,
-        estat: 'pagat',
-        pagatPer: 'Tresoreria',
-        notes: 'Factura arxivada i liquidada'
-      });
-    }
-  });
-
-  // 4 + 35 + 44 = 83 moviments exactes
-  return [...baseRecords, ...generatedIncomes, ...generatedExpenses];
-}
-
-// ============================================================================
-// UTILITATS DE FORMAT, COMPRESSIÓ DE FOTOS I WHATSAPP
-// ============================================================================
-function formatEuro(amount) {
-  const num = Number(amount) || 0;
+const DracEmblem = ({ size = 'md' }: { size?: 'md' | 'lg' }) => {
+  const dims = size === 'lg' ? 'w-16 h-16 rounded-2xl' : 'w-10 h-10 rounded-xl';
+  const svgDims = size === 'lg' ? 'w-10 h-10' : 'w-6 h-6';
   return (
-    num.toLocaleString('ca-ES', {
+    <div className="relative group shrink-0">
+      <div
+        className={`absolute -inset-1 ${
+          size === 'lg' ? 'rounded-3xl' : 'rounded-2xl'
+        } bg-gradient-to-tr from-yellow-400/35 via-emerald-400/20 to-amber-300/35 blur-md opacity-80 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none`}
+      />
+      <div
+        className={`relative ${dims} bg-gradient-to-br from-[#2b521e] via-[#172e10] to-[#0b1708] border border-yellow-300/55 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.28),0_10px_25px_-5px_rgba(250,204,21,0.28)] flex items-center justify-center overflow-hidden`}
+      >
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_20%,rgba(254,240,138,0.25),transparent_60%)] pointer-events-none" />
+        <svg viewBox="0 0 64 64" fill="none" className={`${svgDims} relative z-10 drop-shadow-[0_2px_8px_rgba(250,204,21,0.45)]`} aria-hidden="true">
+          <path
+            d="M36 8C26 12 20 20 22 30C16 28 13 22 15 16C10 22 10 33 17 40C22 45 20 52 15 56C25 56 35 51 39 42C44 44 50 42 53 37C47 38 43 35 43 30C48 28 52 23 52 17C47 20 42 20 39 17C41 13 40 10 36 8Z"
+            fill="#FACC15"
+          />
+          <path
+            d="M46 13L50 10L49 15L54 16L49 18"
+            stroke="#FEF08A"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="33" cy="22" r="2.2" fill="#14200F" />
+        </svg>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// DADES OFICIALS VERIFICADES (83 MOVIMENTS · EXERCICIS 2025–2026)
+// ============================================================================
+const INITIAL_ACTS = [
+  { id: 'act-1', name: 'Nit de les Bèsties III', date: '2026-10-31', budget: 4500, status: 'Actiu', description: 'Correfoc central, barra popular i espectacle pirotècnic de tardor.' },
+  { id: 'act-2', name: 'Correfoc Montcada i Reixac', date: '2026-11-07', budget: 1250, status: 'Tancat', description: 'Sortida convidada i cercavila de foc nocturna.' },
+  { id: 'act-3', name: "Festa Major d'Estiu", date: '2026-08-16', budget: 2500, status: 'Tancat', description: 'Correfoc de Festa Major, taller infantil i venda de marxandatge.' },
+  { id: 'act-4', name: 'Correfoc de Sant Joan', date: '2026-06-24', budget: 1800, status: 'Tancat', description: 'Encesa de la foguera, cercavila i barra de revetlla.' },
+  { id: 'act-5', name: 'Trobada de Bèsties de Foc', date: '2026-05-18', budget: 1300, status: 'Tancat', description: 'Trobada intercomarcal de bèsties i tabalers.' },
+  { id: 'act-6', name: 'Fira Medieval', date: '2026-04-12', budget: 900, status: 'Tancat', description: 'Animació de carrer i cercavila de foc històric.' },
+  { id: 'act-7', name: 'Subvencions i Convenis', date: '2026-09-15', budget: 5000, status: 'Actiu', description: 'Ajuts públics culturals i convenis anuals.' },
+  { id: 'act-8', name: 'Gestió i Estructura Colla', date: '2026-01-15', budget: 3500, status: 'Actiu', description: 'Quotes, assegurances, manteniment del Drac i material de seguretat.' }
+];
+
+const INITIAL_EVENTS = [
+  'Sense esdeveniment específic',
+  'Correfoc Central',
+  'Barra Nocturna',
+  'Tabalada i Cercavila',
+  'Encesa de Lluïment',
+  'Taller Infantil de Foc',
+  'Sopar de Germanor',
+  'Assaig General',
+  'Assemblea de Colla'
+];
+
+const INITIAL_MOVEMENTS = [
+  // --- PENDENTS D'ATENCIÓ IMMEDIATA (RETORNS I FACTURES PER PAGAR) ---
+  { id: 'mov-001', date: '2026-11-07', type: 'despesa', concept: 'Furgo Montcada', amount: 82.01, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Avançat per membre', status: 'pagat', pendingReturn: true, member: 'Adán', notes: 'Lloguer i carburant furgoneta avançat per Adán', receiptImage: '' },
+  { id: 'mov-002', date: '2026-10-31', type: 'despesa', concept: 'Seguretat', amount: 163.35, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura control accessos i vigilància Nit de les Bèsties III', receiptImage: '' },
+  { id: 'mov-003', date: '2026-10-31', type: 'despesa', concept: 'Pirotècnia Igual - Comanda Nit de les Bèsties', amount: 845.50, category: 'Pirotècnia', act: 'Nit de les Bèsties III', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura F-2026-412 carretilles i sortidors', receiptImage: '' },
+  { id: 'mov-004', date: '2026-11-02', type: 'despesa', concept: 'Assegurança Responsabilitat Civil i Pirotècnia', amount: 520.00, category: 'Assegurances', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Pòlissa anual obligatòria colla de foc', receiptImage: '' },
+  { id: 'mov-005', date: '2026-11-01', type: 'despesa', concept: 'Distribuïdora Begudes Vallès - Barra', amount: 342.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Albarà begudes barra nocturna', receiptImage: '' },
+  { id: 'mov-006', date: '2026-10-28', type: 'despesa', concept: 'Impremta Ràpida - Cartells i Polseres', amount: 182.47, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió cartelleria A2 i polseres control', receiptImage: '' },
+
+  // --- INGRESSOS OFICIALS (36 MOVIMENTS -> TOTAL 22.698,37 €) ---
+  { id: 'mov-007', date: '2026-09-15', type: 'ingres', concept: 'Subvenció Ajuntament Cultura Popular 2026', amount: 2650.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Resolució subvenció entitats culturals', receiptImage: '' },
+  { id: 'mov-008', date: '2026-11-01', type: 'ingres', concept: 'Recaptació Barra Principal - Nit de les Bèsties III', amount: 3842.50, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Tancament caixa nit + datàfon', receiptImage: '' },
+  { id: 'mov-009', date: '2026-08-16', type: 'ingres', concept: "Actuació Correfoc Festa Major d'Estiu", amount: 1850.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Caixet actuació central Festa Major', receiptImage: '' },
+  { id: 'mov-010', date: '2026-06-20', type: 'ingres', concept: 'Subvenció Diputació Material Pirotècnic', amount: 2200.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Ajut específic cultura tradicional i foc', receiptImage: '' },
+  { id: 'mov-011', date: '2026-10-31', type: 'ingres', concept: 'Recaptació Barra Tarda - Nit de les Bèsties III', amount: 1420.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Torn tarda tabalada i cercavila', receiptImage: '' },
+  { id: 'mov-012', date: '2026-11-07', type: 'ingres', concept: 'Actuació Correfoc Montcada i Reixac', amount: 1250.00, category: 'Actuacions', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Factura emesa a comissió festes', receiptImage: '' },
+  { id: 'mov-013', date: '2026-03-10', type: 'ingres', concept: 'Quotes Socis i Membres Colla (1r Semestre 2026)', amount: 960.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '24 membres actius x 40 €', receiptImage: '' },
+  { id: 'mov-014', date: '2026-09-25', type: 'ingres', concept: 'Quotes Socis i Membres Colla (2n Semestre 2026)', amount: 920.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '23 membres actius x 40 €', receiptImage: '' },
+  { id: 'mov-015', date: '2026-11-01', type: 'ingres', concept: 'Venda Marxandatge (Samarretes i Mocadors) - Nit Bèsties', amount: 685.00, category: 'Marxandatge', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Parada marxandatge plaça', receiptImage: '' },
+  { id: 'mov-016', date: '2026-05-18', type: 'ingres', concept: 'Actuació Trobada de Bèsties de Foc', amount: 950.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Desplaçament i encesa conjunta', receiptImage: '' },
+  { id: 'mov-017', date: '2026-06-24', type: 'ingres', concept: 'Recaptació Barra Correfoc Sant Joan', amount: 1145.40, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Revetlla de Sant Joan', receiptImage: '' },
+  { id: 'mov-018', date: '2026-04-12', type: 'ingres', concept: 'Actuació Cercavila Fira Medieval', amount: 750.00, category: 'Actuacions', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila inaugural i cloenda', receiptImage: '' },
+  { id: 'mov-019', date: '2026-10-10', type: 'ingres', concept: 'Patrocini Comerç Local - Forn de Pa Sant Jordi', amount: 300.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Logotip cartell oficial', receiptImage: '' },
+  { id: 'mov-020', date: '2026-10-14', type: 'ingres', concept: 'Patrocini Taller Mecànic Vallès', amount: 250.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Col·laboració programa actes', receiptImage: '' },
+  { id: 'mov-021', date: '2026-08-17', type: 'ingres', concept: 'Venda Marxandatge Festa Major', amount: 410.50, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Samarretes edició estiu', receiptImage: '' },
+  { id: 'mov-022', date: '2026-11-04', type: 'ingres', concept: 'Retorn Fiança Lloguer Equip So', amount: 200.00, category: 'Altres', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Devolució dipòsit material so', receiptImage: '' },
+  { id: 'mov-023', date: '2026-07-05', type: 'ingres', concept: 'Taller Infantil Pintacares i Dracs (Subvenció Barri)', amount: 350.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Activitat familiar associació veïns', receiptImage: '' },
+  { id: 'mov-024', date: '2025-12-20', type: 'ingres', concept: 'Venda Loteria de Nadal Colla (Liquidació)', amount: 480.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Benefici participacions Nadal 2025', receiptImage: '' },
+  { id: 'mov-025', date: '2025-12-31', type: 'ingres', concept: 'Saldo Inicial Traspassat Exercici 2025', amount: 234.17, category: 'Altres', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Tancament comptable 2025', receiptImage: '' },
+  { id: 'mov-026', date: '2026-08-18', type: 'ingres', concept: 'Donatiu Col·laborador Anònim Festa Major', amount: 150.00, category: 'Patrocinis', act: "Festa Major d'Estiu", esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Aportació voluntària', receiptImage: '' },
+  { id: 'mov-027', date: '2026-10-31', type: 'ingres', concept: 'Venda Tickets Entrepans Barra Nit Bèsties', amount: 420.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Planxa entrepans calents', receiptImage: '' },
+  { id: 'mov-028', date: '2026-09-08', type: 'ingres', concept: 'Quota Nou Membre Alta Setembre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta secció tabalers', receiptImage: '' },
+  { id: 'mov-029', date: '2026-10-05', type: 'ingres', concept: 'Quota Nou Membre Alta Octubre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta portador', receiptImage: '' },
+  { id: 'mov-030', date: '2026-10-26', type: 'ingres', concept: 'Venda Dessuadores Colla (8 uds)', amount: 200.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Comanda interna membres', receiptImage: '' },
+  { id: 'mov-031', date: '2026-10-27', type: 'ingres', concept: 'Venda Dessuadores Infantil (4 uds)', amount: 75.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Talles infantils colla', receiptImage: '' },
+  { id: 'mov-032', date: '2026-10-28', type: 'ingres', concept: 'Venda Bosses Tela Drac (5 uds)', amount: 25.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Tote bags serigrafiades', receiptImage: '' },
+  { id: 'mov-033', date: '2026-10-29', type: 'ingres', concept: 'Recaptació Guardioles Comerços Barri', amount: 185.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recollida 6 guardioles establiments', receiptImage: '' },
+  { id: 'mov-034', date: '2026-05-29', type: 'ingres', concept: 'Actuació Cercavila Escola Bressol', amount: 250.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila sense foc per infants', receiptImage: '' },
+  { id: 'mov-035', date: '2026-06-24', type: 'ingres', concept: 'Venda Mocadors Sant Joan', amount: 125.00, category: 'Marxandatge', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: '25 mocadors venuts', receiptImage: '' },
+  { id: 'mov-036', date: '2026-10-18', type: 'ingres', concept: 'Patrocini Bar La Plaça', amount: 150.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Patrocini trobada tabals', receiptImage: '' },
+  { id: 'mov-037', date: '2026-04-20', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Martí', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
+  { id: 'mov-038', date: '2026-04-22', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Puig', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
+  { id: 'mov-039', date: '2026-05-04', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Soler', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
+  { id: 'mov-040', date: '2026-08-16', type: 'ingres', concept: 'Venda Xapes i Adhesius Colla', amount: 45.00, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Marxandatge petit', receiptImage: '' },
+  { id: 'mov-041', date: '2026-06-11', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Serra', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
+  { id: 'mov-042', date: '2026-11-03', type: 'ingres', concept: 'Retorn Envàs Cascos Cerveceria', amount: 25.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Devolució caixes buides', receiptImage: '' },
+
+  // --- DESPESES LIQUIDADES (41 MOVIMENTS -> TOTAL DESPESES = 14.728,77 €) ---
+  { id: 'mov-043', date: '2026-08-14', type: 'despesa', concept: "Pirotècnia Festa Major d'Estiu (Carretilles i Sortidors)", amount: 1480.00, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comanda pirotècnia homologada CE', receiptImage: '' },
+  { id: 'mov-044', date: '2026-06-22', type: 'despesa', concept: 'Pirotècnia Correfoc de Sant Joan', amount: 1120.00, category: 'Pirotècnia', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors drac i carretilles', receiptImage: '' },
+  { id: 'mov-045', date: '2026-05-16', type: 'despesa', concept: 'Pirotècnia Trobada de Bèsties de Foc', amount: 890.00, category: 'Pirotècnia', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Encesa lluïment bèsties', receiptImage: '' },
+  { id: 'mov-046', date: '2026-11-06', type: 'despesa', concept: 'Pirotècnia Correfoc Montcada i Reixac', amount: 640.00, category: 'Pirotècnia', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Material pirotècnic sortida', receiptImage: '' },
+  { id: 'mov-047', date: '2026-10-30', type: 'despesa', concept: 'Lloguer Equip de So i Llums Nit de les Bèsties', amount: 780.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sonorització plaça i il·luminació', receiptImage: '' },
+  { id: 'mov-048', date: '2026-07-20', type: 'despesa', concept: 'Compra Samarretes Colla per Marxandatge (150 uds)', amount: 675.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Estampació serigrafia 3 tintes', receiptImage: '' },
+  { id: 'mov-049', date: '2026-10-31', type: 'despesa', concept: 'Reposició Begudes i Gel Barra Nit de les Bèsties', amount: 612.40, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Compra urgència dissabte tarda', receiptImage: '' },
+  { id: 'mov-050', date: '2026-08-16', type: 'despesa', concept: 'Lloguer Furgoneta Transport Drac - Festa Major', amount: 245.00, category: 'Transport', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Furgoneta gran volum 2 dies', receiptImage: '' },
+  { id: 'mov-051', date: '2026-10-31', type: 'despesa', concept: 'Restauració i Pica-pica Colles Convidades Nit Bèsties', amount: 485.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sopar 85 membres colles convidades', receiptImage: '' },
+  { id: 'mov-052', date: '2026-04-05', type: 'despesa', concept: 'Manteniment i Pintura Ignífuga Estructura Drac', amount: 430.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repàs fibra de vidre i vernís ignífug', receiptImage: '' },
+  { id: 'mov-053', date: '2026-03-18', type: 'despesa', concept: 'Compra 12 Cascos i Ulleres Protecció Ignífuga', amount: 396.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Equipament EPI nous membres', receiptImage: '' },
+  { id: 'mov-054', date: '2026-06-23', type: 'despesa', concept: 'Reposició Begudes Barra Sant Joan', amount: 418.25, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Begudes, gots i gel revetlla', receiptImage: '' },
+  { id: 'mov-055', date: '2026-10-31', type: 'despesa', concept: 'Ambulància Preventiva Nit de les Bèsties III', amount: 450.00, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Servei sanitari preventiu obligatori', receiptImage: '' },
+  { id: 'mov-056', date: '2025-11-29', type: 'despesa', concept: 'Sopar Germanor Colla - Tancament Temporada 2025', amount: 380.00, category: 'Dietes i Colles', act: 'Gestió i Estructura Colla', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Subvenció parcial sopar anual colla', receiptImage: '' },
+  { id: 'mov-057', date: '2026-10-15', type: 'despesa', concept: 'Taxa Ocupació Via Pública i Permisos Ajuntament', amount: 145.00, category: 'Gestió i Taxes', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Permís espectacle pirotècnic i barra', receiptImage: '' },
+  { id: 'mov-058', date: '2026-05-02', type: 'despesa', concept: 'Compra Mocadors Personalitzats Colla (200 uds)', amount: 360.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Mocadors cotó vermell i groc', receiptImage: '' },
+  { id: 'mov-059', date: '2026-10-25', type: 'despesa', concept: 'Ferreteria: Cargols, Pinces i Malla Metàl·lica Drac', amount: 94.30, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recanvis punts de foc', receiptImage: '' },
+  { id: 'mov-060', date: '2026-05-18', type: 'despesa', concept: 'Benzina Furgoneta Trasllat Trobada de Bèsties', amount: 68.50, category: 'Transport', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repostatge anada i tornada', receiptImage: '' },
+  { id: 'mov-061', date: '2026-10-20', type: 'despesa', concept: 'Got Reutilitzable Serigrafiat (500 uds)', amount: 275.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Gots ecològics amb escut colla', receiptImage: '' },
+  { id: 'mov-062', date: '2026-10-31', type: 'despesa', concept: 'Gels i Supermercat Nit de les Bèsties', amount: 114.85, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Llimones, gel i estris barra', receiptImage: '' },
+  { id: 'mov-063', date: '2026-10-31', type: 'despesa', concept: 'Esmorzar Muntatge Escenari i Barra', amount: 76.40, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Esmorzar equip muntatge 9:00h', receiptImage: '' },
+  { id: 'mov-064', date: '2026-09-12', type: 'despesa', concept: 'Compra 4 Extintors Pols ABC + Revisió', amount: 198.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Normativa seguretat correfocs', receiptImage: '' },
+  { id: 'mov-065', date: '2026-06-08', type: 'despesa', concept: 'Taller Reparació Tambors i Baquetes Tabalers', amount: 215.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Pegats nous i baquetes fusta', receiptImage: '' },
+  { id: 'mov-066', date: '2026-09-30', type: 'despesa', concept: 'Comissions Bancàries Trimestrals (T1-T3 2026)', amount: 54.00, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Manteniment compte entitat', receiptImage: '' },
+  { id: 'mov-067', date: '2026-02-14', type: 'despesa', concept: 'Domini Web i Allotjament Anual Colla', amount: 48.40, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Renovació anual domini', receiptImage: '' },
+  { id: 'mov-068', date: '2026-10-30', type: 'despesa', concept: 'Fiança Lloguer Equip So (Recuperada)', amount: 200.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dipòsit inicial equip so', receiptImage: '' },
+  { id: 'mov-069', date: '2026-04-11', type: 'despesa', concept: 'Pirotècnia Cercavila Fira Medieval', amount: 320.00, category: 'Pirotècnia', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors freds i bengales', receiptImage: '' },
+  { id: 'mov-070', date: '2026-04-12', type: 'despesa', concept: 'Dietes Tabalers i Portadors Fira Medieval', amount: 135.00, category: 'Dietes i Colles', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dinar grup actuació migdia', receiptImage: '' },
+  { id: 'mov-071', date: '2026-04-12', type: 'despesa', concept: 'Gasoil Furgoneta Fira Medieval', amount: 52.30, category: 'Transport', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Transport bèstia', receiptImage: '' },
+  { id: 'mov-072', date: '2026-10-29', type: 'despesa', concept: 'Compra Cinta Balisar, Brides i Cinta Americana', amount: 64.20, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Senyalització recorregut foc', receiptImage: '' },
+  { id: 'mov-073', date: '2026-06-15', type: 'despesa', concept: 'Farmaciola Cremades i Primers Auxilis (Reposició)', amount: 88.75, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Apòsits hidrogel i sèrum fisiològic', receiptImage: '' },
+  { id: 'mov-074', date: '2026-11-07', type: 'despesa', concept: 'Entrepans i Aigua Colla Correfoc Montcada', amount: 112.00, category: 'Dietes i Colles', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Avituallament post-correfoc', receiptImage: '' },
+  { id: 'mov-075', date: '2026-11-07', type: 'despesa', concept: 'Peatges Autopista Desplaçament Montcada', amount: 18.40, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Anada i tornada autopista', receiptImage: '' },
+  { id: 'mov-076', date: '2026-07-10', type: 'despesa', concept: 'Compra Bossa Ignífuga Transport Pirotècnia', amount: 135.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Saca homologada ADR', receiptImage: '' },
+  { id: 'mov-077', date: '2025-11-15', type: 'despesa', concept: 'Material Oficina, Carpetes i Talonaris Rifa', amount: 42.15, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió talonaris Nadal 2025', receiptImage: '' },
+  { id: 'mov-078', date: '2026-10-22', type: 'despesa', concept: 'Piles, Llanterna Frontal i Walkie-Talkies', amount: 129.90, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comunicació caps de colla', receiptImage: '' },
+  { id: 'mov-079', date: '2026-10-24', type: 'despesa', concept: 'Aigua i Refrescos Assaig General', amount: 38.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Assaig General', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Assaig coreografia foc i tabals', receiptImage: '' },
+  { id: 'mov-080', date: '2026-01-20', type: 'despesa', concept: 'Còpies Claus Local Assaig', amount: 24.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '4 jocs de claus junta', receiptImage: '' },
+  { id: 'mov-081', date: '2026-08-15', type: 'despesa', concept: 'Carbó i Estopa Encesa Caldera Drac', amount: 46.50, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Consumibles encesa', receiptImage: '' },
+  { id: 'mov-082', date: '2026-09-04', type: 'despesa', concept: 'Neteja i Bugaderia Roba Ignífuga Colla', amount: 95.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Rentat especial dessuadores foc', receiptImage: '' },
+  { id: 'mov-083', date: '2025-12-30', type: 'despesa', concept: 'Ajust Quadratura Caixa 2025', amount: 439.14, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Regularització tancament exercici 2025', receiptImage: '' }
+];
+
+const CATEGORIES_INGRES = ['Barres', 'Actuacions', 'Subvencions', 'Marxandatge', 'Quotes', 'Patrocinis', 'Altres'];
+const CATEGORIES_DESPESA = ['Pirotècnia', 'Barres', 'Seguretat', 'Assegurances', 'Material', 'Transport', 'Marxandatge', 'Dietes i Colles', 'Gestió i Taxes', 'Altres'];
+const PAYMENT_METHODS = ['Transferència', 'Caixa Efectiu', 'Datàfon / TPV', 'Targeta Colla', 'Bizum', 'Rebut domiciliat', 'Avançat per membre'];
+const CHART_COLORS = ['#facc15', '#10b981', '#f59e0b', '#38bdf8', '#f43f5e', '#a78bfa', '#fb923c', '#34d399', '#e879f9'];
+
+const QUICK_TEMPLATES = [
+  { id: 'tpl-piro', label: '🔥 Pirotècnia', type: 'despesa', category: 'Pirotècnia', concept: 'Comanda Pirotècnia ', paymentMethod: 'Transferència' },
+  { id: 'tpl-barra', label: '🍻 Reposició Barra', type: 'despesa', category: 'Barres', concept: 'Reposició begudes i gel ', paymentMethod: 'Targeta Colla' },
+  { id: 'tpl-furgo', label: '🚐 Furgoneta / Gasoil', type: 'despesa', category: 'Transport', concept: 'Lloguer / Gasoil furgoneta ', paymentMethod: 'Targeta Colla' },
+  { id: 'tpl-dietes', label: '🥪 Dietes Colla', type: 'despesa', category: 'Dietes i Colles', concept: 'Avituallament / Sopar colla ', paymentMethod: 'Caixa Efectiu' },
+  { id: 'tpl-quota', label: '🎟️ Quota Soci', type: 'ingres', category: 'Quotes', concept: 'Quota membre colla - ', paymentMethod: 'Bizum' }
+];
+
+// ============================================================================
+// UTILITATS DE FORMAT I COMPRESSIÓ D'IMATGES
+// ============================================================================
+const formatEUR = (val: number | string) => {
+  const num = Number(val) || 0;
+  return (
+    new Intl.NumberFormat('ca-ES', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
-    }) + ' €'
+    }).format(num) + ' €'
   );
-}
+};
 
-function formatDateCAT(isoDate) {
-  if (!isoDate) return '';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
+const formatDateShort = (iso?: string) => {
+  if (!iso) return '';
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
+};
 
-function compressImageFile(file, maxDim = 1000, quality = 0.68) {
-  return new Promise((resolve, reject) => {
+const compressReceiptImage = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
+    reader.onload = (event: ProgressEvent<FileReader>) => {
+      const img = new window.Image();
       img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width > height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
+        const MAX_SIZE = 1024;
+        let width = img.width;
+        let height = img.height;
+        if (width > height && width > MAX_SIZE) {
+          height = Math.round((height * MAX_SIZE) / width);
+          width = MAX_SIZE;
+        } else if (height >= width && height > MAX_SIZE) {
+          width = Math.round((width * MAX_SIZE) / height);
+          height = MAX_SIZE;
         }
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-        const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
-        resolve(compressedDataUrl);
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+        }
+        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.68);
+        resolve(compressedBase64);
       };
       img.onerror = reject;
-      img.src = event.target.result;
+      img.src = (event.target?.result as string) || '';
     };
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
 
-function openWhatsAppMessage(text) {
-  const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
-}
+const getActiveFirebaseConfig = () => {
+  if (MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId) {
+    return MANUAL_FIREBASE_CONFIG;
+  }
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_FB_CUSTOM);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+};
 
 // ============================================================================
-// COMPONENT PRINCIPAL: EL TRESOR DEL DRAC
+// COMPONENT PRINCIPAL
 // ============================================================================
-export default function AccountingApp() {
-  // Estats de navegació i interfície
-  const [activeTab, setActiveTab] = useState('portada');
-  const [darkMode, setDarkMode] = useState(true);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [selectedExercici, setSelectedExercici] = useState('Tots');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterTipus, setFilterTipus] = useState('tots');
-  const [filterEstat, setFilterEstat] = useState('tots');
-  const [filterActe, setFilterActe] = useState('tots');
-  const [toastMessage, setToastMessage] = useState(null);
-
-  // Dades principals
-  const [moviments, setMoviments] = useState(() => {
+export default function App() {
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return buildInitialMovements();
-  });
-
-  const [exercicis, setExercicis] = useState(['2025', '2026']);
-
-  // Seguretat PIN de 4 dígits
-  const [pinCode, setPinCode] = useState(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem(LOCAL_CONFIG_KEY) || '{}');
-      return cfg.pinCode || '';
-    } catch {
-      return '';
-    }
-  });
-  const [isUnlocked, setIsUnlocked] = useState(() => {
-    try {
-      const cfg = JSON.parse(localStorage.getItem(LOCAL_CONFIG_KEY) || '{}');
-      return !cfg.pinCode;
+      const saved = localStorage.getItem(STORAGE_KEY_DARK);
+      return saved !== null ? JSON.parse(saved) : true;
     } catch {
       return true;
     }
   });
+  const [activeTab, setActiveTab] = useState<string>('portada');
+  const [floatingNavHovered, setFloatingNavHovered] = useState<boolean>(false);
 
-  // Modals
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [editingMovement, setEditingMovement] = useState(null);
-  const [isOcrOpen, setIsOcrOpen] = useState(false);
-  const [ocrRawText, setOcrRawText] = useState('');
-  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [newPinInput, setNewPinInput] = useState('');
-  const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
-  const [fbPasteText, setFbPasteText] = useState('');
-  const [previewPhoto, setPreviewPhoto] = useState(null);
-  const [isNewExerciciOpen, setIsNewExerciciOpen] = useState(false);
-  const [newExerciciYear, setNewExerciciYear] = useState('2027');
+  const [yearsList, setYearsList] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_YEARS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return ['2026', '2025'];
+  });
+  const [selectedYear, setSelectedYear] = useState<string>('Tots');
+  const [showYearModal, setShowYearModal] = useState<boolean>(false);
+  const [newYearInput, setNewYearInput] = useState<string>('2027');
 
-  // Estat de connexió Firebase
-  const [cloudStatus, setCloudStatus] = useState('offline'); // 'offline' | 'connecting' | 'synced' | 'error'
-  const dbRef = useRef(null);
-  const hasSeededCloudRef = useRef(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [filterType, setFilterType] = useState<string>('tots');
+  const [filterCategory, setFilterCategory] = useState<string>('totes');
+  const [filterAct, setFilterAct] = useState<string>('tots');
+  const [filterEvent, setFilterEvent] = useState<string>('tots');
+  const [filterStatus, setFilterStatus] = useState<string>('tots');
 
-  // Formulari nou/editar moviment
-  const [formState, setFormState] = useState({
-    data: new Date().toISOString().slice(0, 10),
-    exercici: '2026',
-    tipus: 'despesa',
-    concepte: '',
-    categoria: 'Pirotècnia',
-    acte: 'Correfoc Montcada i Reixac',
-    import: '',
-    estat: 'pagat',
-    pagatPer: 'Tresoreria',
-    notes: '',
-    foto: ''
+  const [movements, setMovements] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_MOVEMENTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_MOVEMENTS;
   });
 
-  const showToast = (msg) => {
+  const [acts, setActs] = useState<any[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_ACTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_ACTS;
+  });
+
+  const [eventsList, setEventsList] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_EVENTS);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_EVENTS;
+  });
+
+  // Seguretat PIN
+  const [cloudPin, setCloudPin] = useState<string>('');
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(STORAGE_KEY_PIN_UNLOCKED) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [showPinModal, setShowPinModal] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>('');
+  const [newPinInput, setNewPinInput] = useState<string>('');
+  const [pinError, setPinError] = useState<string>('');
+
+  // Firebase Núvol
+  const [fbConfig, setFbConfig] = useState<any>(() => getActiveFirebaseConfig());
+  const [fbStatus, setFbStatus] = useState<string>('offline');
+  const [fbErrorMsg, setFbErrorMsg] = useState<string>('');
+  const [showCloudModal, setShowCloudModal] = useState<boolean>(false);
+  const [rawFbConfigText, setRawFbConfigText] = useState<string>('');
+  const dbRef = useRef<any>(null);
+  const seededRef = useRef<boolean>(false);
+
+  // Modals generals
+  const [showMovementModal, setShowMovementModal] = useState<boolean>(false);
+  const [editingMovement, setEditingMovement] = useState<any>(null);
+  const [showActModal, setShowActModal] = useState<boolean>(false);
+  const [editingAct, setEditingAct] = useState<any>(null);
+  const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
+  const [showOcrModal, setShowOcrModal] = useState<boolean>(false);
+  const [previewReceipt, setPreviewReceipt] = useState<any>(null);
+  const [toastMessage, setToastMessage] = useState<string>('');
+  const [copiedId, setCopiedId] = useState<string>('');
+
+  // Creació ràpida d'Acte o Esdeveniment dins el formulari de Moviment
+  const [inlineNewActOpen, setInlineNewActOpen] = useState<boolean>(false);
+  const [inlineNewActName, setInlineNewActName] = useState<string>('');
+  const [inlineNewEventOpen, setInlineNewEventOpen] = useState<boolean>(false);
+  const [inlineNewEventName, setInlineNewEventName] = useState<string>('');
+
+  // Modal Spotlight (⌘K)
+  const [showSpotlightModal, setShowSpotlightModal] = useState<boolean>(false);
+  const [spotlightQuery, setSpotlightQuery] = useState<string>('');
+
+  // Modal Arqueig / Tancament de Barra
+  const [showBarCloseModal, setShowBarCloseModal] = useState<boolean>(false);
+  const [barCloseForm, setBarCloseForm] = useState({
+    act: 'Nit de les Bèsties III',
+    date: new Date().toISOString().slice(0, 10),
+    label: 'Tancament Barra',
+    b50: '',
+    b20: '',
+    b10: '',
+    b5: '',
+    coinsTotal: '',
+    tpvTotal: '',
+    initialFloat: '200'
+  });
+
+  const [formMov, setFormMov] = useState<any>({
+    date: new Date().toISOString().slice(0, 10),
+    type: 'despesa',
+    concept: '',
+    amount: '',
+    category: 'Pirotècnia',
+    act: 'Nit de les Bèsties III',
+    esdeveniment: 'Sense esdeveniment específic',
+    paymentMethod: 'Transferència',
+    status: 'pagat',
+    pendingReturn: false,
+    member: 'Tresoreria',
+    notes: '',
+    receiptImage: ''
+  });
+
+  const [formAct, setFormAct] = useState({
+    name: '',
+    date: new Date().toISOString().slice(0, 10),
+    budget: '',
+    status: 'Actiu',
+    description: ''
+  });
+
+  const [ocrLoading, setOcrLoading] = useState<boolean>(false);
+
+  const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3200);
+    setTimeout(() => setToastMessage(''), 3400);
   };
 
-  // Persistència local
   useEffect(() => {
     try {
-      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(moviments));
-    } catch (e) {
-      console.warn('Error desant en localStorage:', e);
+      localStorage.setItem(STORAGE_KEY_DARK, JSON.stringify(darkMode));
+    } catch {
+      // ignore
     }
-  }, [moviments]);
+  }, [darkMode]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(LOCAL_CONFIG_KEY, JSON.stringify({ pinCode }));
-    } catch (e) {
-      console.warn(e);
+      localStorage.setItem(STORAGE_KEY_YEARS, JSON.stringify(yearsList));
+    } catch {
+      // ignore
     }
-  }, [pinCode]);
+  }, [yearsList]);
 
-  // Connexió a Firebase Firestore en temps real
   useEffect(() => {
-    let activeConfig = null;
-    if (MANUAL_FIREBASE_CONFIG && MANUAL_FIREBASE_CONFIG.apiKey && MANUAL_FIREBASE_CONFIG.projectId) {
-      activeConfig = MANUAL_FIREBASE_CONFIG;
-    } else {
-      try {
-        const storedFb = JSON.parse(localStorage.getItem(LOCAL_FB_KEY) || 'null');
-        if (storedFb && storedFb.apiKey && storedFb.projectId) {
-          activeConfig = storedFb;
-        }
-      } catch {
-        activeConfig = null;
-      }
-    }
-
-    if (!activeConfig) {
-      setCloudStatus('offline');
-      return;
-    }
-
-    let unsubscribeMovs = null;
-    let unsubscribeCfg = null;
-    let unsubscribeAuth = null;
-
     try {
-      setCloudStatus('connecting');
-      const app = getApps().length ? getApps()[0] : initializeApp(activeConfig);
-      const auth = getAuth(app);
-      const db = getFirestore(app);
-      dbRef.current = db;
+      localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(eventsList));
+    } catch {
+      // ignore
+    }
+  }, [eventsList]);
 
-      unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-        if (!user) {
-          try {
-            await signInAnonymously(auth);
-          } catch (err) {
-            console.error('Error auth anònima Firebase:', err);
-            setCloudStatus('error');
-          }
-          return;
-        }
-
-        // Subscripció en temps real als moviments
-        const movsCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'moviments');
-        unsubscribeMovs = onSnapshot(
-          movsCol,
-          async (snapshot) => {
-            if (snapshot.empty && !hasSeededCloudRef.current) {
-              hasSeededCloudRef.current = true;
-              try {
-                const batch = writeBatch(db);
-                moviments.forEach((m) => {
-                  const docRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'moviments', m.id);
-                  batch.set(docRef, m);
-                });
-                await batch.commit();
-              } catch (seedErr) {
-                console.error('Error pujant dades inicials al núvol:', seedErr);
-              }
-            } else if (!snapshot.empty) {
-              const cloudList = [];
-              snapshot.forEach((d) => cloudList.push(d.data()));
-              cloudList.sort((a, b) => (b.data || '').localeCompare(a.data || ''));
-              setMoviments(cloudList);
-            }
-            setCloudStatus('synced');
-          },
-          (err) => {
-            console.error('Error snapshot Firestore:', err);
-            setCloudStatus('error');
-          }
-        );
-
-        // Subscripció a configuració (PIN i exercicis)
-        const cfgDoc = doc(db, 'artifacts', APP_ID, 'public', 'data', 'config', 'general');
-        unsubscribeCfg = onSnapshot(cfgDoc, (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            if (typeof data.pinCode === 'string') {
-              setPinCode(data.pinCode);
-              if (!data.pinCode) setIsUnlocked(true);
-            }
-            if (Array.isArray(data.exercicis) && data.exercicis.length > 0) {
-              setExercicis(data.exercicis);
-            }
-          }
-        });
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_MOVEMENTS, JSON.stringify(movements));
+    } catch {
+      // ignore
+    }
+    const detectedYears = new Set<string>();
+    const detectedEvents = new Set<string>();
+    movements.forEach((m) => {
+      const yr = (m.date || '').slice(0, 4);
+      if (/^\d{4}$/.test(yr)) detectedYears.add(yr);
+      if (m.esdeveniment) detectedEvents.add(m.esdeveniment);
+    });
+    if (detectedYears.size > 0) {
+      setYearsList((prev) => {
+        const merged = Array.from(new Set([...prev, ...detectedYears])).sort((a, b) => b.localeCompare(a));
+        return merged.length !== prev.length ? merged : prev;
       });
-    } catch (err) {
-      console.error('Error inicialitzant Firebase:', err);
-      setCloudStatus('error');
     }
+    if (detectedEvents.size > 0) {
+      setEventsList((prev) => {
+        const merged = Array.from(new Set([...prev, ...detectedEvents]));
+        return merged.length !== prev.length ? merged : prev;
+      });
+    }
+  }, [movements]);
 
-    return () => {
-      if (unsubscribeMovs) unsubscribeMovs();
-      if (unsubscribeCfg) unsubscribeCfg();
-      if (unsubscribeAuth) unsubscribeAuth();
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTS, JSON.stringify(acts));
+    } catch {
+      // ignore
+    }
+  }, [acts]);
+
+  // Atajo de teclat ⌘K / Ctrl+K per obrir Spotlight
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSpotlightQuery('');
+        setShowSpotlightModal((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setShowSpotlightModal(false);
+      }
     };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Funcions CRUD sincronitzades amb Firebase + Local
-  const saveMovementToStore = async (mov) => {
-    setMoviments((prev) => {
-      const exists = prev.some((item) => item.id === mov.id);
-      const updated = exists
-        ? prev.map((item) => (item.id === mov.id ? mov : item))
-        : [mov, ...prev];
-      return updated.sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  // Títol oficial i icona daurada del Drac a la pestaña del navegador
+  useEffect(() => {
+    document.title = 'El Tresor del Drac · Portal de Tresoreria';
+    const dragonSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#182e12"/><path d="M36 8C26 12 20 20 22 30C16 28 13 22 15 16C10 22 10 33 17 40C22 45 20 52 15 56C25 56 35 51 39 42C44 44 50 42 53 37C47 38 43 35 43 30C48 28 52 23 52 17C47 20 42 20 39 17C41 13 40 10 36 8Z" fill="#FACC15"/><circle cx="33" cy="22" r="2.5" fill="#14200F"/></svg>`;
+    const iconUrl = `data:image/svg+xml,${encodeURIComponent(dragonSvg)}`;
+    let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement | null;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = iconUrl;
+  }, []);
+
+  // ============================================================================
+  // CONNEXIÓ I SINCRONITZACIÓ EN TEMPS REAL AMB FIREBASE FIRESTORE
+  // ============================================================================
+  const syncListsToCloud = async (nextEvents: string[], nextYears: string[]) => {
+    if (!dbRef.current) return;
+    try {
+      await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'settings', 'lists'), {
+        events: nextEvents,
+        years: nextYears,
+        updatedAt: new Date().toISOString()
+      });
+    } catch (err) {
+      console.error('Error sincronitzant llistes:', err);
+    }
+  };
+
+  useEffect(() => {
+    if (!fbConfig || !fbConfig.apiKey || !fbConfig.projectId) {
+      setFbStatus('offline');
+      return;
+    }
+
+    let unsubMovs: (() => void) | null = null;
+    let unsubActs: (() => void) | null = null;
+    let unsubSec: (() => void) | null = null;
+    let unsubLists: (() => void) | null = null;
+
+    const connectCloud = async () => {
+      try {
+        setFbStatus('connecting');
+        setFbErrorMsg('');
+        const app = getApps().length > 0 ? getApp() : initializeApp(fbConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        dbRef.current = db;
+
+        await signInAnonymously(auth);
+
+        onAuthStateChanged(auth, (user) => {
+          if (!user) return;
+
+          const movCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'movements');
+          unsubMovs = onSnapshot(
+            movCol,
+            async (snap) => {
+              if (snap.empty && !seededRef.current) {
+                seededRef.current = true;
+                try {
+                  const batch = writeBatch(db);
+                  INITIAL_MOVEMENTS.forEach((m) => {
+                    batch.set(doc(db, 'artifacts', APP_ID, 'public', 'data', 'movements', m.id), m);
+                  });
+                  INITIAL_ACTS.forEach((a) => {
+                    batch.set(doc(db, 'artifacts', APP_ID, 'public', 'data', 'acts', a.id), a);
+                  });
+                  await batch.commit();
+                } catch (err) {
+                  console.error('Error sembrant dades inicials:', err);
+                }
+              } else if (!snap.empty) {
+                const cloudMovs = snap.docs
+                  .map((d) => d.data())
+                  .sort((a: any, b: any) => (b.date || '').localeCompare(a.date || ''));
+                setMovements(cloudMovs);
+              }
+              setFbStatus('synced');
+            },
+            (err) => {
+              console.error('Firestore movs error:', err);
+              setFbStatus('error');
+              setFbErrorMsg(err.message || 'Error de permisos a Firestore');
+            }
+          );
+
+          const actsCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'acts');
+          unsubActs = onSnapshot(
+            actsCol,
+            (snap) => {
+              if (!snap.empty) {
+                const cloudActs = snap.docs
+                  .map((d) => d.data())
+                  .sort((a: any, b: any) => (b.date || '').localeCompare(a.date || ''));
+                setActs(cloudActs);
+              }
+            },
+            (err) => console.error('Firestore acts error:', err)
+          );
+
+          const secDoc = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'security');
+          unsubSec = onSnapshot(
+            secDoc,
+            (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                setCloudPin(data?.pin || '');
+              }
+            },
+            (err) => console.error('Firestore security error:', err)
+          );
+
+          const listsDoc = doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'lists');
+          unsubLists = onSnapshot(
+            listsDoc,
+            (snap) => {
+              if (snap.exists()) {
+                const data = snap.data();
+                if (Array.isArray(data?.events) && data.events.length > 0) {
+                  setEventsList((prev) => Array.from(new Set([...prev, ...data.events])));
+                }
+                if (Array.isArray(data?.years) && data.years.length > 0) {
+                  setYearsList((prev) => Array.from(new Set([...prev, ...data.years])).sort((a, b) => b.localeCompare(a)));
+                }
+              }
+            },
+            (err) => console.error('Firestore lists error:', err)
+          );
+        });
+      } catch (err: any) {
+        console.error('Error inicialitzant Firebase:', err);
+        setFbStatus('error');
+        setFbErrorMsg(err?.message || 'Error connectant amb Firebase');
+      }
+    };
+
+    connectCloud();
+
+    return () => {
+      if (unsubMovs) unsubMovs();
+      if (unsubActs) unsubActs();
+      if (unsubSec) unsubSec();
+      if (unsubLists) unsubLists();
+    };
+  }, [fbConfig]);
+
+  // ============================================================================
+  // CONTROL D'EDICIÓ I SEGURETAT PIN
+  // ============================================================================
+  const canEdit = !cloudPin || isUnlocked;
+
+  const requireEditPermission = (callback: () => void) => {
+    if (!canEdit) {
+      setPinError('Introdueix el PIN de 4 dígits per editar.');
+      setPinInput('');
+      setShowPinModal(true);
+      return;
+    }
+    callback();
+  };
+
+  const handleVerifyPin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pinInput === cloudPin) {
+      setIsUnlocked(true);
+      try {
+        sessionStorage.setItem(STORAGE_KEY_PIN_UNLOCKED, 'true');
+      } catch {
+        // ignore
+      }
+      setShowPinModal(false);
+      setPinInput('');
+      setPinError('');
+      showToast('Sessió de Tresoreria desbloquejada');
+    } else {
+      setPinError('PIN incorrecte. Torna-ho a provar.');
+    }
+  };
+
+  const handleSaveNewPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(newPinInput)) {
+      setPinError('El PIN ha de tenir exactament 4 dígits numèrics.');
+      return;
+    }
+    setCloudPin(newPinInput);
+    setIsUnlocked(true);
+    try {
+      sessionStorage.setItem(STORAGE_KEY_PIN_UNLOCKED, 'true');
+    } catch {
+      // ignore
+    }
+    if (dbRef.current) {
+      try {
+        await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'settings', 'security'), {
+          pin: newPinInput,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    setNewPinInput('');
+    setPinError('');
+    setShowPinModal(false);
+    showToast('PIN de seguretat activat i sincronitzat');
+  };
+
+  const handleRemovePin = async () => {
+    setCloudPin('');
+    setIsUnlocked(false);
+    if (dbRef.current) {
+      try {
+        await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'settings', 'security'), {
+          pin: '',
+          updatedAt: new Date().toISOString()
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    setShowPinModal(false);
+    showToast('Protecció per PIN desactivada');
+  };
+
+  // ============================================================================
+  // OPERACIONS CRUD DE MOVIMENTS, ACTES, ESDEVENIMENTS I BARRA
+  // ============================================================================
+  const saveMovementToCloud = async (mov: any) => {
+    if (!dbRef.current) return;
+    try {
+      await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', mov.id), mov);
+    } catch (err) {
+      console.error('Error desant moviment al núvol:', err);
+      showToast('Desat localment (error puntual de xarxa)');
+    }
+  };
+
+  const deleteMovementFromCloud = async (id: string) => {
+    if (!dbRef.current) return;
+    try {
+      await deleteDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', id));
+    } catch (err) {
+      console.error('Error esborrant moviment al núvol:', err);
+    }
+  };
+
+  const openNewMovementModal = (prefill: Record<string, any> = {}) => {
+    requireEditPermission(() => {
+      setEditingMovement(null);
+      setInlineNewActOpen(false);
+      setInlineNewActName('');
+      setInlineNewEventOpen(false);
+      setInlineNewEventName('');
+      setFormMov({
+        date: prefill.date || new Date().toISOString().slice(0, 10),
+        type: prefill.type || 'despesa',
+        concept: prefill.concept || '',
+        amount: prefill.amount || '',
+        category: prefill.category || (prefill.type === 'ingres' ? 'Barres' : 'Pirotècnia'),
+        act: prefill.act || acts[0]?.name || 'Nit de les Bèsties III',
+        esdeveniment: prefill.esdeveniment || 'Sense esdeveniment específic',
+        paymentMethod: prefill.paymentMethod || 'Transferència',
+        status: prefill.status || 'pagat',
+        pendingReturn: Boolean(prefill.pendingReturn),
+        member: prefill.member || 'Tresoreria',
+        notes: prefill.notes || '',
+        receiptImage: prefill.receiptImage || ''
+      });
+      setShowMovementModal(true);
     });
+  };
 
-    if (dbRef.current && cloudStatus === 'synced') {
+  const openEditMovementModal = (mov: any) => {
+    requireEditPermission(() => {
+      setEditingMovement(mov);
+      setInlineNewActOpen(false);
+      setInlineNewActName('');
+      setInlineNewEventOpen(false);
+      setInlineNewEventName('');
+      setFormMov({
+        ...mov,
+        esdeveniment: mov.esdeveniment || 'Sense esdeveniment específic',
+        amount: String(mov.amount)
+      });
+      setShowMovementModal(true);
+    });
+  };
+
+  const handleQuickCreateInlineAct = async () => {
+    const cleanName = inlineNewActName.trim();
+    if (!cleanName) return;
+    const exists = acts.find((a) => a.name.toLowerCase() === cleanName.toLowerCase());
+    if (exists) {
+      setFormMov((prev: any) => ({ ...prev, act: exists.name }));
+      setInlineNewActOpen(false);
+      setInlineNewActName('');
+      return;
+    }
+    const newActObj = {
+      id: `act-${Date.now()}`,
+      name: cleanName,
+      date: formMov.date || new Date().toISOString().slice(0, 10),
+      budget: 0,
+      status: 'Actiu',
+      description: 'Creat des del formulari de moviments'
+    };
+    setActs((prev) => [newActObj, ...prev]);
+    setFormMov((prev: any) => ({ ...prev, act: newActObj.name }));
+    setInlineNewActOpen(false);
+    setInlineNewActName('');
+    showToast(`Acte "${newActObj.name}" afegit`);
+    if (dbRef.current) {
       try {
-        await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'moviments', mov.id), mov);
+        await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'acts', newActObj.id), newActObj);
       } catch (err) {
-        console.error('Error desant moviment al núvol:', err);
-        showToast('Desat localment (revisa connexió al núvol)');
+        console.error(err);
       }
     }
   };
 
-  const deleteMovementFromStore = async (id) => {
-    if (!isUnlocked) {
-      setIsPinModalOpen(true);
-      return;
+  const handleQuickCreateInlineEvent = async () => {
+    const cleanName = inlineNewEventName.trim();
+    if (!cleanName) return;
+    let nextEvents = eventsList;
+    if (!eventsList.some((ev) => ev.toLowerCase() === cleanName.toLowerCase())) {
+      nextEvents = [...eventsList, cleanName];
+      setEventsList(nextEvents);
     }
-    setMoviments((prev) => prev.filter((item) => item.id !== id));
-    if (dbRef.current && cloudStatus === 'synced') {
-      try {
-        await deleteDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'moviments', id));
-      } catch (err) {
-        console.error('Error esborrant del núvol:', err);
-      }
-    }
-    showToast('Moviment eliminat');
+    setFormMov((prev: any) => ({ ...prev, esdeveniment: cleanName }));
+    setInlineNewEventOpen(false);
+    setInlineNewEventName('');
+    showToast(`Esdeveniment "${cleanName}" afegit`);
+    await syncListsToCloud(nextEvents, yearsList);
   };
 
-  const markAsSettled = async (mov) => {
-    if (!isUnlocked) {
-      setIsPinModalOpen(true);
+  const handleSaveMovement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericAmount = parseFloat(String(formMov.amount).replace(',', '.'));
+    if (!formMov.concept.trim() || isNaN(numericAmount) || numericAmount <= 0) {
+      showToast('Revisa el concepte i l’import del moviment');
       return;
     }
-    const updated = { ...mov, estat: 'pagat' };
-    await saveMovementToStore(updated);
-    showToast(
-      mov.estat === 'pendent_retorn'
-        ? `Retorn a ${mov.pagatPer} marcat com a liquidat`
-        : `Factura "${mov.concepte}" marcada com a pagada`
-    );
+
+    const movObj = {
+      id: editingMovement ? editingMovement.id : `mov-${Date.now()}`,
+      date: formMov.date,
+      type: formMov.type,
+      concept: formMov.concept.trim(),
+      amount: Math.round(numericAmount * 100) / 100,
+      category: formMov.category,
+      act: formMov.act,
+      esdeveniment: formMov.esdeveniment || 'Sense esdeveniment específic',
+      paymentMethod: formMov.paymentMethod,
+      status: formMov.type === 'ingres' ? 'pagat' : formMov.status,
+      pendingReturn: formMov.type === 'despesa' ? Boolean(formMov.pendingReturn) : false,
+      member: formMov.member.trim() || 'Tresoreria',
+      notes: formMov.notes.trim(),
+      receiptImage: formMov.receiptImage || ''
+    };
+
+    const movYear = (movObj.date || '').slice(0, 4);
+    if (movYear && !yearsList.includes(movYear)) {
+      setYearsList((prev) => [movYear, ...prev].sort((a, b) => b.localeCompare(a)));
+    }
+
+    if (editingMovement) {
+      setMovements((prev) => prev.map((m) => (m.id === movObj.id ? movObj : m)));
+      showToast('Moviment actualitzat correctament');
+    } else {
+      setMovements((prev) => [movObj, ...prev]);
+      showToast('Nou moviment registrat');
+    }
+
+    setShowMovementModal(false);
+    await saveMovementToCloud(movObj);
   };
 
-  const syncConfigToCloud = async (nextPin, nextExercicis) => {
-    if (dbRef.current && cloudStatus === 'synced') {
-      try {
-        await setDoc(
-          doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'config', 'general'),
-          { pinCode: nextPin, exercicis: nextExercicis },
-          { merge: true }
+  const handleDeleteMovement = (id: string) => {
+    requireEditPermission(async () => {
+      setMovements((prev) => prev.filter((m) => m.id !== id));
+      showToast('Moviment eliminat');
+      await deleteMovementFromCloud(id);
+    });
+  };
+
+  const handleMarkReturned = (mov: any) => {
+    requireEditPermission(async () => {
+      const updated = { ...mov, pendingReturn: false };
+      setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
+      showToast(`Retorn a ${mov.member} marcat com liquidat`);
+      await saveMovementToCloud(updated);
+    });
+  };
+
+  const handleMarkPaid = (mov: any) => {
+    requireEditPermission(async () => {
+      const updated = { ...mov, status: 'pagat' };
+      setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
+      showToast(`Factura "${mov.concept}" marcada com pagada`);
+      await saveMovementToCloud(updated);
+    });
+  };
+
+  const handleReceiptFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressReceiptImage(file);
+      setFormMov((prev: any) => ({ ...prev, receiptImage: compressed }));
+      showToast('Tiquet optimitzat (~120 KB) i adjuntat');
+    } catch {
+      showToast('No s’ha pogut processar la imatge');
+    }
+  };
+
+  const handleOcrFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setOcrLoading(true);
+    try {
+      const compressed = await compressReceiptImage(file);
+      setTimeout(() => {
+        setOcrLoading(false);
+        const fileNameClean = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+        setShowOcrModal(false);
+        openNewMovementModal({
+          type: 'despesa',
+          concept: fileNameClean ? `Tiquet: ${fileNameClean}` : 'Tiquet escanejat',
+          receiptImage: compressed,
+          notes: 'Justificant capturat amb Escàner OCR i comprimit automàticament'
+        });
+      }, 450);
+    } catch {
+      setOcrLoading(false);
+      showToast('Error llegint la imatge del tiquet');
+    }
+  };
+
+  // Crear o editar Acte
+  const openNewActModal = () => {
+    requireEditPermission(() => {
+      setEditingAct(null);
+      setFormAct({
+        name: '',
+        date: new Date().toISOString().slice(0, 10),
+        budget: '',
+        status: 'Actiu',
+        description: ''
+      });
+      setShowActModal(true);
+    });
+  };
+
+  const openEditActModal = (act: any) => {
+    requireEditPermission(() => {
+      setEditingAct(act);
+      setFormAct({
+        name: act.name,
+        date: act.date,
+        budget: String(act.budget || 0),
+        status: act.status || 'Actiu',
+        description: act.description || ''
+      });
+      setShowActModal(true);
+    });
+  };
+
+  const handleSaveAct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formAct.name.trim()) return;
+
+    const actObj = {
+      id: editingAct ? editingAct.id : `act-${Date.now()}`,
+      name: formAct.name.trim(),
+      date: formAct.date,
+      budget: Math.round((parseFloat(String(formAct.budget).replace(',', '.')) || 0) * 100) / 100,
+      status: formAct.status,
+      description: formAct.description.trim()
+    };
+
+    if (editingAct) {
+      const oldName = editingAct.name;
+      setActs((prev) => prev.map((a) => (a.id === actObj.id ? actObj : a)));
+      if (oldName !== actObj.name) {
+        setMovements((prev) =>
+          prev.map((m) => (m.act === oldName ? { ...m, act: actObj.name } : m))
         );
+      }
+      showToast(`Acte "${actObj.name}" actualitzat`);
+    } else {
+      setActs((prev) => [actObj, ...prev]);
+      showToast(`Acte "${actObj.name}" creat`);
+    }
+
+    setShowActModal(false);
+    if (dbRef.current) {
+      try {
+        await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'acts', actObj.id), actObj);
       } catch (err) {
-        console.error('Error sincronitzant configuració:', err);
+        console.error(err);
       }
     }
   };
 
-  // Càlculs i mètriques filtrades per exercici
-  const exerciciMoviments = useMemo(() => {
-    if (selectedExercici === 'Tots') return moviments;
-    return moviments.filter((m) => String(m.exercici) === String(selectedExercici));
-  }, [moviments, selectedExercici]);
+  const handleAddYear = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const yr = newYearInput.trim();
+    if (!/^\d{4}$/.test(yr)) {
+      showToast('Introdueix un any vàlid de 4 xifres (ex. 2027)');
+      return;
+    }
+    let nextYears = yearsList;
+    if (!yearsList.includes(yr)) {
+      nextYears = [yr, ...yearsList].sort((a, b) => b.localeCompare(a));
+      setYearsList(nextYears);
+    }
+    setSelectedYear(yr);
+    setShowYearModal(false);
+    showToast(`Exercici ${yr} afegit i seleccionat`);
+    await syncListsToCloud(eventsList, nextYears);
+  };
 
-  const metrics = useMemo(() => {
+  // ============================================================================
+  // CÀLCULS ARQUEIG DE BARRA (SEPARA EFECTIU VS DATÀFON TPV)
+  // ============================================================================
+  const barCloseCalc = useMemo(() => {
+    const billsSum =
+      (parseInt(barCloseForm.b50, 10) || 0) * 50 +
+      (parseInt(barCloseForm.b20, 10) || 0) * 20 +
+      (parseInt(barCloseForm.b10, 10) || 0) * 10 +
+      (parseInt(barCloseForm.b5, 10) || 0) * 5;
+    const coins = parseFloat(String(barCloseForm.coinsTotal).replace(',', '.')) || 0;
+    const cashCounted = Math.round((billsSum + coins) * 100) / 100;
+    const tpv = Math.round((parseFloat(String(barCloseForm.tpvTotal).replace(',', '.')) || 0) * 100) / 100;
+    const initialFloat = Math.round((parseFloat(String(barCloseForm.initialFloat).replace(',', '.')) || 0) * 100) / 100;
+    const netCash = Math.round((cashCounted - initialFloat) * 100) / 100;
+    const grossTotal = Math.round((cashCounted + tpv) * 100) / 100;
+    const netProfit = Math.round((grossTotal - initialFloat) * 100) / 100;
+    return { billsSum, coins, cashCounted, netCash, tpv, initialFloat, grossTotal, netProfit };
+  }, [barCloseForm]);
+
+  const handleConfirmBarClose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (barCloseCalc.netProfit <= 0) {
+      showToast('El resultat net ha de ser superior a 0 €');
+      return;
+    }
+
+    const baseConcept = `${barCloseForm.label.trim() || 'Tancament Barra'} - ${barCloseForm.act}`;
+    const newEntries: any[] = [];
+    const nowTs = Date.now();
+
+    if (barCloseCalc.netCash > 0 && barCloseCalc.tpv > 0) {
+      newEntries.push({
+        id: `mov-${nowTs}-cash`,
+        date: barCloseForm.date,
+        type: 'ingres',
+        concept: `${baseConcept} (Efectiu)`,
+        amount: barCloseCalc.netCash,
+        category: 'Barres',
+        act: barCloseForm.act,
+        esdeveniment: 'Barra Nocturna',
+        paymentMethod: 'Caixa Efectiu',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Comissió Barra',
+        notes: `Arqueig efectiu: ${formatEUR(barCloseCalc.cashCounted)} - Fons inicial ${formatEUR(barCloseCalc.initialFloat)}`,
+        receiptImage: ''
+      });
+      newEntries.push({
+        id: `mov-${nowTs + 1}-tpv`,
+        date: barCloseForm.date,
+        type: 'ingres',
+        concept: `${baseConcept} (Datàfon / TPV)`,
+        amount: barCloseCalc.tpv,
+        category: 'Barres',
+        act: barCloseForm.act,
+        esdeveniment: 'Barra Nocturna',
+        paymentMethod: 'Datàfon / TPV',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Comissió Barra',
+        notes: 'Cobraments amb targeta / datàfon TPV',
+        receiptImage: ''
+      });
+    } else if (barCloseCalc.netCash > 0) {
+      newEntries.push({
+        id: `mov-${nowTs}`,
+        date: barCloseForm.date,
+        type: 'ingres',
+        concept: baseConcept,
+        amount: barCloseCalc.netCash,
+        category: 'Barres',
+        act: barCloseForm.act,
+        esdeveniment: 'Barra Nocturna',
+        paymentMethod: 'Caixa Efectiu',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Comissió Barra',
+        notes: `Arqueig efectiu: ${formatEUR(barCloseCalc.cashCounted)} - Fons inicial ${formatEUR(barCloseCalc.initialFloat)}`,
+        receiptImage: ''
+      });
+    } else {
+      newEntries.push({
+        id: `mov-${nowTs}`,
+        date: barCloseForm.date,
+        type: 'ingres',
+        concept: `${baseConcept} (Datàfon / TPV)`,
+        amount: barCloseCalc.netProfit,
+        category: 'Barres',
+        act: barCloseForm.act,
+        esdeveniment: 'Barra Nocturna',
+        paymentMethod: 'Datàfon / TPV',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Comissió Barra',
+        notes: `Arqueig: Efectiu ${formatEUR(barCloseCalc.cashCounted)} + TPV ${formatEUR(barCloseCalc.tpv)} - Fons inicial ${formatEUR(barCloseCalc.initialFloat)}`,
+        receiptImage: ''
+      });
+    }
+
+    setMovements((prev) => [...newEntries, ...prev]);
+    setShowBarCloseModal(false);
+    showToast(
+      newEntries.length > 1
+        ? `Registrats 2 apunts (Efectiu + TPV) per ${formatEUR(barCloseCalc.netProfit)}!`
+        : `Ingrés net de barra (${formatEUR(barCloseCalc.netProfit)}) registrat!`
+    );
+    for (const entry of newEntries) {
+      await saveMovementToCloud(entry);
+    }
+  };
+
+  // ============================================================================
+  // CÀLCULS COMPTABLES I FILTRATGE (COMPTE BANCARI REAL SENSE PENDENTS)
+  // ============================================================================
+  const yearFilteredMovements = useMemo(() => {
+    if (selectedYear === 'Tots') return movements;
+    return movements.filter((m) => (m.date || '').startsWith(selectedYear));
+  }, [movements, selectedYear]);
+
+  const stats = useMemo(() => {
     let ingressos = 0;
     let despeses = 0;
-    let retornsPendents = 0;
-    let facturesPendents = 0;
+    let efectiuNet = 0;
+    let bancReal = 0;
+    let retornsPendentsTotal = 0;
+    let facturesPendentsTotal = 0;
+    const retornsList: any[] = [];
+    const facturesList: any[] = [];
 
-    exerciciMoviments.forEach((m) => {
-      const val = Number(m.import) || 0;
-      if (m.tipus === 'ingres') {
-        ingressos += val;
+    yearFilteredMovements.forEach((m) => {
+      const amt = Number(m.amount) || 0;
+      const isCash = m.paymentMethod === 'Caixa Efectiu';
+      if (m.type === 'ingres') {
+        ingressos += amt;
+        if (isCash) {
+          efectiuNet += amt;
+        } else {
+          bancReal += amt;
+        }
       } else {
-        despeses += val;
-        if (m.estat === 'pendent_retorn') retornsPendents += val;
-        if (m.estat === 'pendent') facturesPendents += val;
+        despeses += amt;
+        if (m.pendingReturn) {
+          retornsPendentsTotal += amt;
+          retornsList.push(m);
+        }
+        if (m.status === 'pendent') {
+          facturesPendentsTotal += amt;
+          facturesList.push(m);
+        }
+        if (m.status !== 'pendent' && !m.pendingReturn) {
+          if (isCash) {
+            efectiuNet -= amt;
+          } else {
+            bancReal -= amt;
+          }
+        }
       }
     });
 
-    const saldoNet = Number((ingressos - despeses).toFixed(2));
+    const saldo = Math.round((ingressos - despeses) * 100) / 100;
+    const cashRounded = Math.round(efectiuNet * 100) / 100;
+    const bankRounded = Math.round(bancReal * 100) / 100;
+
     return {
-      totalCount: exerciciMoviments.length,
-      ingressos: Number(ingressos.toFixed(2)),
-      despeses: Number(despeses.toFixed(2)),
-      saldoNet,
-      retornsPendents: Number(retornsPendents.toFixed(2)),
-      facturesPendents: Number(facturesPendents.toFixed(2))
+      ingressos: Math.round(ingressos * 100) / 100,
+      despeses: Math.round(despeses * 100) / 100,
+      saldo,
+      efectiu: cashRounded,
+      banc: bankRounded,
+      retornsPendentsTotal: Math.round(retornsPendentsTotal * 100) / 100,
+      facturesPendentsTotal: Math.round(facturesPendentsTotal * 100) / 100,
+      retornsList,
+      facturesList,
+      count: yearFilteredMovements.length
     };
-  }, [exerciciMoviments]);
+  }, [yearFilteredMovements]);
 
-  const pendingItems = useMemo(() => {
-    return exerciciMoviments.filter(
-      (m) => m.tipus === 'despesa' && (m.estat === 'pendent_retorn' || m.estat === 'pendent')
-    );
-  }, [exerciciMoviments]);
+  const filteredMovementsList = useMemo(() => {
+    return yearFilteredMovements.filter((m) => {
+      if (filterType !== 'tots' && m.type !== filterType) return false;
+      if (filterCategory !== 'totes' && m.category !== filterCategory) return false;
+      if (filterAct !== 'tots' && m.act !== filterAct) return false;
+      if (filterEvent !== 'tots' && (m.esdeveniment || 'Sense esdeveniment específic') !== filterEvent) return false;
+      if (filterStatus === 'pagat' && (m.status !== 'pagat' || m.pendingReturn)) return false;
+      if (filterStatus === 'pendent' && m.status !== 'pendent') return false;
+      if (filterStatus === 'retorn' && !m.pendingReturn) return false;
 
-  const filteredMoviments = useMemo(() => {
-    return exerciciMoviments.filter((m) => {
-      if (filterTipus !== 'tots' && m.tipus !== filterTipus) return false;
-      if (filterEstat !== 'tots' && m.estat !== filterEstat) return false;
-      if (filterActe !== 'tots' && m.acte !== filterActe) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const match =
-          (m.concepte || '').toLowerCase().includes(q) ||
-          (m.acte || '').toLowerCase().includes(q) ||
-          (m.categoria || '').toLowerCase().includes(q) ||
-          (m.pagatPer || '').toLowerCase().includes(q) ||
+          (m.concept || '').toLowerCase().includes(q) ||
+          (m.act || '').toLowerCase().includes(q) ||
+          (m.esdeveniment || '').toLowerCase().includes(q) ||
+          (m.category || '').toLowerCase().includes(q) ||
+          (m.member || '').toLowerCase().includes(q) ||
           (m.notes || '').toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
     });
-  }, [exerciciMoviments, filterTipus, filterEstat, filterActe, searchQuery]);
+  }, [yearFilteredMovements, filterType, filterCategory, filterAct, filterEvent, filterStatus, searchQuery]);
 
-  // Agrupació per Actes / Barres
-  const actesSummary = useMemo(() => {
-    const map = {};
-    exerciciMoviments.forEach((m) => {
-      const key = m.acte || 'Gestió Colla';
-      if (!map[key]) {
-        map[key] = {
-          acte: key,
-          ingressos: 0,
-          despeses: 0,
-          pendents: 0,
-          count: 0,
-          ultimaData: m.data
-        };
-      }
-      const val = Number(m.import) || 0;
-      map[key].count += 1;
-      if (m.data > map[key].ultimaData) map[key].ultimaData = m.data;
-      if (m.tipus === 'ingres') {
-        map[key].ingressos += val;
-      } else {
-        map[key].despeses += val;
-        if (m.estat !== 'pagat') map[key].pendents += val;
-      }
-    });
-
-    return Object.values(map)
-      .map((item) => ({
-        ...item,
-        ingressos: Number(item.ingressos.toFixed(2)),
-        despeses: Number(item.despeses.toFixed(2)),
-        balanc: Number((item.ingressos - item.despeses).toFixed(2)),
-        pendents: Number(item.pendents.toFixed(2))
-      }))
-      .sort((a, b) => b.ingressos + b.despeses - (a.ingressos + a.despeses));
-  }, [exerciciMoviments]);
-
-  // Dades per gràfics Recharts
   const categoryBreakdown = useMemo(() => {
-    const map = {};
-    exerciciMoviments
-      .filter((m) => m.tipus === 'despesa')
+    const map: Record<string, number> = {};
+    yearFilteredMovements
+      .filter((m) => m.type === 'despesa')
       .forEach((m) => {
-        const cat = m.categoria || 'Altres Despeses';
-        map[cat] = (map[cat] || 0) + (Number(m.import) || 0);
+        map[m.category] = (map[m.category] || 0) + (Number(m.amount) || 0);
       });
     return Object.entries(map)
-      .map(([name, value]) => ({ name, value: Number(value.toFixed(2)) }))
+      .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
       .sort((a, b) => b.value - a.value);
-  }, [exerciciMoviments]);
+  }, [yearFilteredMovements]);
 
-  // Gestió del formulari de moviment
-  const openNewMovementModal = (preset = null) => {
-    if (!isUnlocked) {
-      setIsPinModalOpen(true);
-      return;
-    }
-    setEditingMovement(null);
-    setFormState({
-      data: preset?.data || new Date().toISOString().slice(0, 10),
-      exercici: selectedExercici === 'Tots' ? '2026' : selectedExercici,
-      tipus: preset?.tipus || 'despesa',
-      concepte: preset?.concepte || '',
-      categoria: preset?.categoria || 'Pirotècnia',
-      acte: preset?.acte || 'Correfoc Montcada i Reixac',
-      import: preset?.import || '',
-      estat: preset?.estat || 'pagat',
-      pagatPer: preset?.pagatPer || 'Tresoreria',
-      notes: preset?.notes || '',
-      foto: preset?.foto || ''
+  const monthlySeries = useMemo(() => {
+    const months = ['Gen', 'Feb', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Des'];
+    const data = months.map((label, idx) => ({
+      name: label,
+      monthIndex: idx + 1,
+      Ingressos: 0,
+      Despeses: 0
+    }));
+    yearFilteredMovements.forEach((m) => {
+      const mStr = (m.date || '').split('-')[1];
+      const idx = parseInt(mStr, 10) - 1;
+      if (idx >= 0 && idx < 12) {
+        if (m.type === 'ingres') data[idx].Ingressos += Number(m.amount) || 0;
+        else data[idx].Despeses += Number(m.amount) || 0;
+      }
     });
-    setIsFormOpen(true);
-  };
+    return data.map((d) => ({
+      ...d,
+      Ingressos: Math.round(d.Ingressos * 100) / 100,
+      Despeses: Math.round(d.Despeses * 100) / 100
+    }));
+  }, [yearFilteredMovements]);
 
-  const openEditMovementModal = (mov) => {
-    if (!isUnlocked) {
-      setIsPinModalOpen(true);
-      return;
-    }
-    setEditingMovement(mov);
-    setFormState({
-      data: mov.data || new Date().toISOString().slice(0, 10),
-      exercici: mov.exercici || '2026',
-      tipus: mov.tipus || 'despesa',
-      concepte: mov.concepte || '',
-      categoria: mov.categoria || 'Pirotècnia',
-      acte: mov.acte || 'Gestió Colla',
-      import: String(mov.import || ''),
-      estat: mov.estat || 'pagat',
-      pagatPer: mov.pagatPer || 'Tresoreria',
-      notes: mov.notes || '',
-      foto: mov.foto || ''
+  const actsWithTotals = useMemo(() => {
+    return acts.map((act) => {
+      const actMovs = yearFilteredMovements.filter((m) => m.act === act.name);
+      const ingressos = actMovs.filter((m) => m.type === 'ingres').reduce((s, m) => s + (Number(m.amount) || 0), 0);
+      const despeses = actMovs.filter((m) => m.type === 'despesa').reduce((s, m) => s + (Number(m.amount) || 0), 0);
+      const budget = Number(act.budget) || 0;
+      const budgetPercent = budget > 0 ? Math.round((despeses / budget) * 100) : 0;
+      return {
+        ...act,
+        budget,
+        budgetPercent,
+        ingressos: Math.round(ingressos * 100) / 100,
+        despeses: Math.round(despeses * 100) / 100,
+        balanc: Math.round((ingressos - despeses) * 100) / 100,
+        movements: actMovs
+      };
     });
-    setIsFormOpen(true);
-  };
+  }, [acts, yearFilteredMovements]);
 
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      showToast('Comprimint foto del tiquet per al núvol...');
-      const compressed = await compressImageFile(file, 1000, 0.68);
-      setFormState((prev) => ({ ...prev, foto: compressed }));
-      showToast('Tiquet optimitzat (~120 KB) i llest!');
-    } catch (err) {
-      console.error('Error comprimint imatge:', err);
-      showToast('No s’ha pogut processar la imatge');
-    }
-  };
+  // Resultats filtrats per al Buscador Spotlight (⌘K)
+  const spotlightResults = useMemo(() => {
+    const q = spotlightQuery.trim().toLowerCase();
+    const quickActions = [
+      { id: 'qa-new', label: 'Registrar nou moviment (+ Ingrés / - Despesa)', badge: 'Acció', action: () => openNewMovementModal() },
+      { id: 'qa-bar', label: 'Arqueig i Tancament de Barra (Calculadora)', badge: 'Eina', action: () => requireEditPermission(() => setShowBarCloseModal(true)) },
+      { id: 'qa-ocr', label: 'Escàner OCR de tiquets amb compressió', badge: 'Eina', action: () => requireEditPermission(() => setShowOcrModal(true)) },
+      { id: 'qa-pend', label: 'Liquidar retorns i factures pendents', badge: 'Vista', action: () => setActiveTab('pendents') },
+      { id: 'qa-pdf', label: 'Generar Acta Econòmica en PDF', badge: 'Informe', action: () => { setActiveTab('informes'); setTimeout(() => window.print(), 250); } }
+    ];
 
-  const handleFormSubmit = async (e) => {
-    e.preventDefault();
-    const numericImport = parseFloat(String(formState.import).replace(',', '.'));
-    if (!formState.concepte.trim() || isNaN(numericImport) || numericImport <= 0) {
-      showToast('Introdueix un concepte i un import vàlid');
-      return;
+    if (!q) {
+      return {
+        actions: quickActions,
+        acts: actsWithTotals.slice(0, 3),
+        movs: movements.slice(0, 4)
+      };
     }
 
-    const yearFromDate = formState.data ? formState.data.slice(0, 4) : formState.exercici;
-    const movObj = {
-      id: editingMovement ? editingMovement.id : `mov-${Date.now()}`,
-      data: formState.data,
-      exercici: formState.exercici || yearFromDate,
-      tipus: formState.tipus,
-      concepte: formState.concepte.trim(),
-      categoria: formState.categoria,
-      acte: formState.acte.trim() || 'Gestió Colla',
-      import: Number(numericImport.toFixed(2)),
-      estat: formState.tipus === 'ingres' ? 'pagat' : formState.estat,
-      pagatPer: formState.pagatPer.trim() || 'Tresoreria',
-      notes: formState.notes.trim(),
-      foto: formState.foto || ''
+    return {
+      actions: quickActions.filter((a) => a.label.toLowerCase().includes(q)),
+      acts: actsWithTotals.filter((a) => a.name.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q)).slice(0, 4),
+      movs: movements
+        .filter(
+          (m) =>
+            (m.concept || '').toLowerCase().includes(q) ||
+            (m.act || '').toLowerCase().includes(q) ||
+            (m.esdeveniment || '').toLowerCase().includes(q) ||
+            (m.member || '').toLowerCase().includes(q) ||
+            (m.category || '').toLowerCase().includes(q)
+        )
+        .slice(0, 6)
     };
+  }, [spotlightQuery, actsWithTotals, movements]);
 
-    await saveMovementToStore(movObj);
-    setIsFormOpen(false);
-    setEditingMovement(null);
-    showToast(editingMovement ? 'Moviment actualitzat i sincronitzat' : 'Nou moviment registrat!');
+  // ============================================================================
+  // WHATSAPP, EXPORTACIÓ JSON / CSV I CONFIGURACIÓ NÚVOL
+  // ============================================================================
+  const openWhatsAppWithText = (text: string) => {
+    const encoded = encodeURIComponent(text);
+    window.open(`https://wa.me/?text=${encoded}`, '_blank', 'noopener,noreferrer');
   };
 
-  // Escàner OCR intel·ligent de text/tiquets
-  const handleProcessOcr = () => {
-    if (!ocrRawText.trim()) {
-      showToast('Enganxa o escriu el text del tiquet primer');
-      return;
-    }
-    const text = ocrRawText;
-    // Detecta import (ex: 145,50 € o TOTAL 82.01)
-    const amountMatches = text.match(/(\d{1,5}[.,]\d{2})/g);
-    let detectedAmount = '';
-    if (amountMatches && amountMatches.length > 0) {
-      const nums = amountMatches.map((s) => parseFloat(s.replace(',', '.')));
-      detectedAmount = String(Math.max(...nums).toFixed(2));
-    }
-
-    // Detecta data DD/MM/YYYY o YYYY-MM-DD
-    let detectedDate = new Date().toISOString().slice(0, 10);
-    const dmy = text.match(/(\d{2})[/.-](\d{2})[/.-](\d{4})/);
-    if (dmy) {
-      detectedDate = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-    }
-
-    const firstLine =
-      text
-        .split('\n')
-        .map((l) => l.trim())
-        .find((l) => l.length > 2 && !/^\d/.test(l)) || 'Tiquet escanejat';
-
-    setIsOcrOpen(false);
-    setOcrRawText('');
-    openNewMovementModal({
-      data: detectedDate,
-      tipus: 'despesa',
-      concepte: firstLine.slice(0, 48),
-      import: detectedAmount,
-      notes: 'Import extret automàticament amb Escàner OCR'
-    });
+  const buildRadarSummaryText = () => {
+    const lines = [
+      `🐉 *EL TRESOR DEL DRAC — RESUM TRESORERIA (${selectedYear})*`,
+      `💰 Saldo net disponible: *${formatEUR(stats.saldo)}*`,
+      `   • Efectiu en mà: ${formatEUR(stats.efectiu)} | Compte Bancari: ${formatEUR(stats.banc)}`,
+      `📈 Ingressos: ${formatEUR(stats.ingressos)} | 📉 Despeses: ${formatEUR(stats.despeses)}`,
+      ``,
+      `⚡ *RADAR D'ATENCIÓ IMMEDIATA:*`,
+      `• Retorns pendents a membres: *${formatEUR(stats.retornsPendentsTotal)}*`,
+      ...stats.retornsList.map((r) => `   - ${r.concept} (${r.member}): ${formatEUR(r.amount)}`),
+      `• Factures pendents de pagar: *${formatEUR(stats.facturesPendentsTotal)}*`,
+      ...stats.facturesList.map((f) => `   - ${f.concept} (${f.act}): ${formatEUR(f.amount)}`)
+    ];
+    return lines.join('\n');
   };
 
-  // Exportació i Restauració JSON
-  const handleExportJson = () => {
+  const handleCopyText = (text: string, id = 'radar') => {
+    navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    showToast('Resum copiat al porta-retalls');
+    setTimeout(() => setCopiedId(''), 2000);
+  };
+
+  const handleExportJSON = () => {
     const payload = {
       app: 'El Tresor del Drac',
       exportedAt: new Date().toISOString(),
-      exercicis,
-      moviments
+      movements,
+      acts,
+      events: eventsList
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `el-tresor-del-drac-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `tresor-del-drac-copia-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Còpia de seguretat (.json) descarregada');
+    showToast('Còpia integral (.json) descarregada');
   };
 
-  const handleImportJson = (e) => {
-    if (!isUnlocked) {
-      setIsPinModalOpen(true);
-      return;
-    }
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (ev) => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        const list = Array.isArray(data) ? data : data.moviments;
-        if (!Array.isArray(list) || list.length === 0) {
-          showToast('El fitxer no conté moviments vàlids');
-          return;
+    requireEditPermission(() => {
+      const reader = new FileReader();
+      reader.onload = async (ev: ProgressEvent<FileReader>) => {
+        try {
+          const parsed = JSON.parse(String(ev.target?.result || '{}'));
+          if (Array.isArray(parsed.movements)) {
+            setMovements(parsed.movements);
+            if (Array.isArray(parsed.acts)) setActs(parsed.acts);
+            if (Array.isArray(parsed.events)) setEventsList(parsed.events);
+            if (dbRef.current) {
+              const batch = writeBatch(dbRef.current);
+              parsed.movements.forEach((m: any) => {
+                batch.set(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', m.id), m);
+              });
+              if (Array.isArray(parsed.acts)) {
+                parsed.acts.forEach((a: any) => {
+                  batch.set(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'acts', a.id), a);
+                });
+              }
+              await batch.commit();
+            }
+            showToast(`Restaurats ${parsed.movements.length} moviments correctament`);
+          } else {
+            showToast('El fitxer JSON no té el format vàlid');
+          }
+        } catch {
+          showToast('Error llegint el fitxer de còpia');
         }
-        setMoviments(list);
-        if (dbRef.current && cloudStatus === 'synced') {
-          const batch = writeBatch(dbRef.current);
-          list.forEach((m) => {
-            batch.set(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'moviments', m.id), m);
-          });
-          await batch.commit();
-        }
-        showToast(`Restaurats ${list.length} moviments correctament!`);
-      } catch {
-        showToast('Error llegint el fitxer JSON');
-      }
-    };
-    reader.readAsText(file);
+      };
+      reader.readAsText(file);
+    });
   };
 
-  // Gestió del PIN de seguretat
-  const handleUnlockWithPin = (e) => {
-    e.preventDefault();
-    if (pinInput === pinCode) {
-      setIsUnlocked(true);
-      setPinInput('');
-      setIsPinModalOpen(false);
-      showToast('Mode Tresoreria desbloquejat');
-    } else {
-      showToast('PIN incorrecte');
-    }
+  const handleExportCSV = () => {
+    const headers = ['Data', 'Tipus', 'Concepte', 'Import', 'Categoria', 'Acte', 'Esdeveniment', 'MetodePagament', 'Estat', 'PendentRetorn', 'Membre', 'Notes'];
+    const rows = yearFilteredMovements.map((m) =>
+      [
+        m.date,
+        m.type,
+        `"${(m.concept || '').replace(/"/g, '""')}"`,
+        String(m.amount).replace('.', ','),
+        `"${m.category || ''}"`,
+        `"${(m.act || '').replace(/"/g, '""')}"`,
+        `"${(m.esdeveniment || '').replace(/"/g, '""')}"`,
+        `"${m.paymentMethod || ''}"`,
+        m.status,
+        m.pendingReturn ? 'SI' : 'NO',
+        `"${(m.member || '').replace(/"/g, '""')}"`,
+        `"${(m.notes || '').replace(/"/g, '""')}"`
+      ].join(';')
+    );
+    const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tresor-del-drac-${selectedYear}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Full de càlcul (.csv) exportat');
   };
 
-  const handleSaveNewPin = async (e) => {
-    e.preventDefault();
-    const clean = newPinInput.replace(/\D/g, '').slice(0, 4);
-    if (clean.length !== 4) {
-      showToast('El PIN ha de tenir 4 dígits numèrics');
-      return;
-    }
-    setPinCode(clean);
-    setIsUnlocked(true);
-    setNewPinInput('');
-    setIsPinModalOpen(false);
-    await syncConfigToCloud(clean, exercicis);
-    showToast('PIN de seguretat activat i sincronitzat al núvol');
-  };
-
-  const handleRemovePin = async () => {
-    setPinCode('');
-    setIsUnlocked(true);
-    setIsPinModalOpen(false);
-    await syncConfigToCloud('', exercicis);
-    showToast('Protecció per PIN desactivada');
-  };
-
-  // Connexió ràpida Firebase enganxant firebaseConfig al modal
-  const handleSaveFirebaseFromModal = (e) => {
+  const handleSaveCustomFirebase = (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const apiKeyMatch = fbPasteText.match(/apiKey\s*:\s*["']([^"']+)["']/);
-      const authDomainMatch = fbPasteText.match(/authDomain\s*:\s*["']([^"']+)["']/);
-      const projectIdMatch = fbPasteText.match(/projectId\s*:\s*["']([^"']+)["']/);
-      const storageBucketMatch = fbPasteText.match(/storageBucket\s*:\s*["']([^"']+)["']/);
-      const messagingSenderIdMatch = fbPasteText.match(/messagingSenderId\s*:\s*["']([^"']+)["']/);
-      const appIdMatch = fbPasteText.match(/appId\s*:\s*["']([^"']+)["']/);
-
-      if (!apiKeyMatch || !projectIdMatch) {
-        showToast('No s’ha trobat apiKey o projectId al text enganxat');
+      const extractKey = (key: string) => {
+        const regex = new RegExp(`${key}\\s*:\\s*["']([^"']+)["']`);
+        const match = rawFbConfigText.match(regex);
+        return match ? match[1] : '';
+      };
+      const parsed = {
+        apiKey: extractKey('apiKey'),
+        authDomain: extractKey('authDomain'),
+        projectId: extractKey('projectId'),
+        storageBucket: extractKey('storageBucket'),
+        messagingSenderId: extractKey('messagingSenderId'),
+        appId: extractKey('appId')
+      };
+      if (!parsed.apiKey || !parsed.projectId) {
+        showToast('Enganxa el bloc firebaseConfig complet (amb apiKey i projectId)');
         return;
       }
-
-      const extracted = {
-        apiKey: apiKeyMatch[1],
-        authDomain: authDomainMatch ? authDomainMatch[1] : `${projectIdMatch[1]}.firebaseapp.com`,
-        projectId: projectIdMatch[1],
-        storageBucket: storageBucketMatch ? storageBucketMatch[1] : '',
-        messagingSenderId: messagingSenderIdMatch ? messagingSenderIdMatch[1] : '',
-        appId: appIdMatch ? appIdMatch[1] : ''
-      };
-
-      localStorage.setItem(LOCAL_FB_KEY, JSON.stringify(extracted));
-      setIsCloudModalOpen(false);
-      showToast('Claus de Firebase desades! Recarregant connexió...');
-      setTimeout(() => window.location.reload(), 800);
+      localStorage.setItem(STORAGE_KEY_FB_CUSTOM, JSON.stringify(parsed));
+      setFbConfig(parsed);
+      setShowCloudModal(false);
+      showToast('Connectant amb Firebase en temps real...');
     } catch {
-      showToast('Format no reconegut');
+      showToast('No s’ha pogut llegir la configuració');
     }
   };
 
-  // Missatges WhatsApp formatats
-  const buildRadarWhatsAppText = () => {
-    const lines = [
-      `🐉 *EL TRESOR DEL DRAC · Radar d'atenció immediata (${selectedExercici})*`,
-      `💰 Saldo net caixa: *${formatEuro(metrics.saldoNet)}*`,
-      `🔄 Retorns pendents a membres: *${formatEuro(metrics.retornsPendents)}*`,
-      `🧾 Factures pendents de pagar: *${formatEuro(metrics.facturesPendents)}*`,
-      ''
-    ];
-    pendingItems.forEach((p) => {
-      const tag = p.estat === 'pendent_retorn' ? `Retorn a ${p.pagatPer}` : 'Factura pendent';
-      lines.push(`• [${tag}] ${p.concepte} (${p.acte}): *${formatEuro(p.import)}*`);
-    });
-    return lines.join('\n');
-  };
+  // ============================================================================
+  // ESTILS DE TEMA FUTURISTA (CRISTALL OBSIDIANA + BORDES IL·LUMINATS)
+  // ============================================================================
+  const theme = darkMode
+    ? {
+        bg: 'bg-[#060c05] text-white',
+        card: 'bg-[#0d190a]/75 backdrop-blur-xl border-white/[0.09] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_18px_40px_-15px_rgba(0,0,0,0.75)]',
+        cardHover: 'hover:border-yellow-400/45 hover:bg-[#11210d]/85 hover:shadow-[inset_0_1px_0_0_rgba(250,204,21,0.22),0_20px_45px_-12px_rgba(250,204,21,0.12)] hover:-translate-y-0.5',
+        subCard: 'bg-white/[0.03] backdrop-blur-md border-white/[0.08] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]',
+        input: 'bg-[#091207]/90 border-white/[0.12] text-white placeholder-white/40 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20',
+        muted: 'text-white/60',
+        header: 'bg-[#070f06]/80 border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.55)]',
+        pill: 'bg-white/[0.05] border-white/[0.11] text-white/90 backdrop-blur-md',
+        divider: 'border-white/10',
+        accentText: 'text-yellow-400'
+      }
+    : {
+        bg: 'bg-[#f2f6f0] text-[#14200f]',
+        card: 'bg-white/90 backdrop-blur-xl border-[#d4e2cf] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.9),0_12px_30px_-10px_rgba(20,32,15,0.08)]',
+        cardHover: 'hover:border-amber-500/50 hover:bg-white hover:-translate-y-0.5',
+        subCard: 'bg-[#f7faf5]/90 border-[#dfeadd]',
+        input: 'bg-white border-[#c8d7c2] text-[#14200f] placeholder-[#14200f]/40 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15',
+        muted: 'text-[#14200f]/65',
+        header: 'bg-white/85 border-[#dce6d7] shadow-sm',
+        pill: 'bg-[#ebf2e8] border-[#cfe0c9] text-[#14200f]',
+        divider: 'border-[#dce6d7]',
+        accentText: 'text-amber-700'
+      };
 
-  const buildActeWhatsAppText = (acteObj) => {
-    return [
-      `🐉 *EL TRESOR DEL DRAC · Resum d'Acte*`,
-      `📌 Acte: *${acteObj.acte}*`,
-      `✅ Ingressos: *${formatEuro(acteObj.ingressos)}*`,
-      `🔻 Despeses: *${formatEuro(acteObj.despeses)}*`,
-      `📊 Balanç net: *${formatEuro(acteObj.balanc)}*`,
-      acteObj.pendents > 0 ? `⏳ Pendent de liquidar: *${formatEuro(acteObj.pendents)}*` : `✨ Tot liquidat`
-    ].join('\n');
-  };
+  const pendingTotalCount = stats.retornsList.length + stats.facturesList.length;
 
-  // Clases de tema
-  const theme = {
-    bg: darkMode ? 'bg-[#0c1409] text-slate-100' : 'bg-[#f4f7f1] text-[#14200f]',
-    surface: darkMode ? 'bg-[#14200f] border-white/10' : 'bg-white border-slate-200/90 shadow-sm',
-    surfaceSubtle: darkMode ? 'bg-[#1a2914]/90 border-white/10' : 'bg-[#eef3e9] border-slate-200',
-    muted: darkMode ? 'text-white/60' : 'text-slate-600',
-    heading: darkMode ? 'text-white' : 'text-[#14200f]',
-    input: darkMode
-      ? 'bg-[#0c1409] border-white/15 text-white placeholder-white/40 focus:border-yellow-400'
-      : 'bg-white border-slate-300 text-slate-900 placeholder-slate-400 focus:border-amber-500'
-  };
+  const sparklineSeries = useMemo(() => {
+    const active = monthlySeries.filter((m) => m.Ingressos > 0 || m.Despeses > 0);
+    return active.length >= 2 ? active : monthlySeries;
+  }, [monthlySeries]);
+
+  const liquidityRatio = useMemo(() => {
+    const cashPos = Math.max(0, stats.efectiu);
+    const bankPos = Math.max(0, stats.banc);
+    const total = cashPos + bankPos;
+    if (total <= 0) return { cashPct: 50, bankPct: 50 };
+    const cashPct = Math.round((cashPos / total) * 100);
+    return { cashPct, bankPct: 100 - cashPct };
+  }, [stats.efectiu, stats.banc]);
+
+  const navItems = [
+    { id: 'portada', label: 'Portada', icon: Compass },
+    { id: 'control', label: 'Centre de control', icon: LayoutDashboard },
+    { id: 'moviments', label: 'Moviments', icon: Receipt, badge: stats.count },
+    { id: 'actes', label: 'Actes i Barres', icon: FolderKanban, badge: acts.length },
+    { id: 'pendents', label: 'Pendents i Retorns', icon: Zap, badge: pendingTotalCount > 0 ? pendingTotalCount : null },
+    { id: 'informes', label: 'Informes i Acta PDF', icon: FileText }
+  ];
+
+  const allCategories = useMemo(
+    () => Array.from(new Set([...CATEGORIES_INGRES, ...CATEGORIES_DESPESA])),
+    []
+  );
+
+  const isExpandedMenu = floatingNavHovered;
 
   return (
-    <div className={`min-h-screen w-full transition-colors duration-200 pb-24 md:pb-10 ${theme.bg}`}>
-      {/* Estils globals per anul·lar el centrat per defecte de Vite i garantir pantalla completa */}
+    <div className={`min-h-screen w-full relative overflow-x-hidden transition-colors duration-300 ${theme.bg} pb-24 md:pb-10`}>
+      {/* LLUM AMBIENTAL FUTURISTA DE FONS (BRASA DAURADA I MARAGDA) */}
+      {darkMode && (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 no-print" aria-hidden="true">
+          <div className="absolute -top-32 left-1/4 w-[540px] h-[540px] rounded-full bg-emerald-500/[0.06] blur-[130px]" />
+          <div className="absolute top-1/3 -right-24 w-[480px] h-[480px] rounded-full bg-yellow-400/[0.05] blur-[130px]" />
+          <div className="absolute -bottom-32 left-10 w-[420px] h-[420px] rounded-full bg-teal-500/[0.04] blur-[120px]" />
+        </div>
+      )}
+
+      {/* TIPOGRAFIES OUTFIT + PLUS JAKARTA SANS, MICRO-ANIMACIONS I IMPRESSIÓ PDF */}
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
         html, body, #root {
           width: 100% !important;
           max-width: 100% !important;
@@ -1057,1394 +1622,1962 @@ export default function AccountingApp() {
         .num-tabular {
           font-variant-numeric: tabular-nums;
         }
+        @keyframes viewEnter {
+          from { opacity: 0; transform: translateY(8px) scale(0.995); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-view-enter {
+          animation: viewEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+        }
         @media print {
           .no-print { display: none !important; }
-          body, #root { background: #ffffff !important; color: #000000 !important; }
+          body, #root, div {
+            background: #ffffff !important;
+            color: #111827 !important;
+            box-shadow: none !important;
+          }
+          main { padding-left: 0 !important; }
         }
       `}</style>
 
-      {/* Toast flotant */}
+      {/* NOTIFICACIÓ FLOTANT (TOAST) */}
       {toastMessage && (
-        <div className="fixed bottom-20 md:bottom-6 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-yellow-400 text-[#14200f] font-semibold text-sm shadow-2xl border border-yellow-300">
+        <div className="fixed top-20 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-300 text-[#14200f] font-extrabold text-sm shadow-[0_12px_32px_rgba(250,204,21,0.35)] border border-yellow-200 animate-view-enter no-print">
           <Sparkles className="w-4 h-4 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* CAPÇALERA SUPERIOR */}
-      <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-xl no-print ${
-          darkMode ? 'bg-[#0c1409]/90 border-white/10' : 'bg-white/90 border-slate-200'
-        }`}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          {/* Marca */}
-          <div
+      {/* ==================================================================== */}
+      {/* BARRA SUPERIOR DE CRISTALL ESMERILAT (HEADER)                        */}
+      {/* ==================================================================== */}
+      <header className={`sticky top-0 z-40 w-full border-b backdrop-blur-2xl no-print transition-colors duration-300 ${theme.header}`}>
+        <div className="w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          {/* Esquerra: Emblema del Drac i Títol Oficial */}
+          <button
+            type="button"
             onClick={() => setActiveTab('portada')}
-            className="flex items-center gap-3 cursor-pointer select-none"
+            className="flex items-center gap-3 text-left group cursor-pointer shrink-0"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-yellow-400 to-amber-500 flex items-center justify-center text-[#14200f] shadow-lg shadow-yellow-500/20">
-              <Flame className="w-6 h-6" />
-            </div>
+            <DracEmblem size="md" />
             <div>
-              <div className={`font-display font-black text-lg leading-tight ${theme.heading}`}>
+              <div className="font-display font-black text-base sm:text-lg leading-tight tracking-tight group-hover:text-yellow-400 transition-colors">
                 El Tresor del <span className="text-yellow-400">Drac</span>
               </div>
-              <div className="text-[10px] font-bold tracking-widest uppercase text-yellow-400/90">
-                PORTAL DE TRESORERIA
+              <div className={`text-[11px] font-semibold hidden sm:block ${theme.muted}`}>
+                Portal de Tresoreria
               </div>
             </div>
-          </div>
+          </button>
 
-          {/* Cercador ràpid */}
-          <div className="hidden lg:flex items-center flex-1 max-w-sm mx-4">
-            <div className="relative w-full">
-              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-yellow-400/80" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  if (activeTab === 'portada' && e.target.value.trim()) {
-                    setActiveTab('moviments');
-                  }
-                }}
-                placeholder="Cerca ràpida, actes o conceptes..."
-                className={`w-full pl-10 pr-4 py-2 rounded-xl text-xs border outline-none transition ${theme.input}`}
-              />
-            </div>
-          </div>
+          {/* Centre: Buscador Ràpid Spotlight (⌘K) */}
+          <button
+            type="button"
+            onClick={() => {
+              setSpotlightQuery('');
+              setShowSpotlightModal(true);
+            }}
+            className={`hidden lg:flex items-center justify-between gap-4 w-72 xl:w-96 px-3.5 py-2 rounded-xl border text-xs transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
+          >
+            <span className={`flex items-center gap-2 truncate ${theme.muted}`}>
+              <Search className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+              <span>Cercar moviments, actes o eina...</span>
+            </span>
+            <kbd className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${darkMode ? 'bg-white/10 border-white/15 text-yellow-300' : 'bg-white border-[#cfe0c9] text-amber-800'}`}>
+              ⌘K
+            </kbd>
+          </button>
 
-          {/* Controls dreta */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Selector Exercici */}
-            <div className="flex items-center rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold">
-              <Calendar className="w-3.5 h-3.5 text-yellow-400 mr-1.5" />
-              <select
-                value={selectedExercici}
-                onChange={(e) => setSelectedExercici(e.target.value)}
-                className="bg-transparent outline-none cursor-pointer pr-1"
-              >
-                <option value="Tots" className="bg-[#14200f] text-white">
-                  Tots (2025–2026)
-                </option>
-                {exercicis.map((ex) => (
-                  <option key={ex} value={ex} className="bg-[#14200f] text-white">
-                    Exercici {ex}
-                  </option>
-                ))}
-              </select>
+          {/* Dreta: Exercici (+), Núvol Firebase, PIN, OCR, Nou Moviment i Tema */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
+            {/* Botó Lupa Spotlight en Mòbil / Tauleta */}
+            <button
+              type="button"
+              onClick={() => {
+                setSpotlightQuery('');
+                setShowSpotlightModal(true);
+              }}
+              className={`lg:hidden p-2 rounded-xl border transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
+              title="Cerca ràpida (⌘K)"
+            >
+              <Search className="w-4 h-4 text-yellow-400" />
+            </button>
+
+            {/* Selector d'Exercici Anual + Botó (+) */}
+            <div className={`inline-flex items-center rounded-xl border overflow-hidden ${theme.pill}`}>
+              <div className="flex items-center gap-1.5 pl-2.5 pr-1 py-1.5 text-xs font-extrabold">
+                <Calendar className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                <select
+                  value={selectedYear}
+                  onChange={(e) => setSelectedYear(e.target.value)}
+                  aria-label="Seleccionar exercici"
+                  className="bg-transparent font-extrabold outline-none cursor-pointer pr-1"
+                >
+                  <option value="Tots" className={darkMode ? 'bg-[#0d190a] text-white' : 'bg-white text-[#14200f]'}>Tots</option>
+                  {yearsList.map((yr) => (
+                    <option key={yr} value={yr} className={darkMode ? 'bg-[#0d190a] text-white' : 'bg-white text-[#14200f]'}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <button
-                onClick={() => setIsNewExerciciOpen(true)}
-                title="Afegir nou exercici"
-                className="ml-1 p-0.5 rounded-md hover:bg-yellow-400/20 text-yellow-400"
+                type="button"
+                onClick={() => requireEditPermission(() => setShowYearModal(true))}
+                className={`px-2 py-1.5 border-l hover:bg-yellow-400/20 text-yellow-400 transition cursor-pointer ${theme.divider}`}
+                title="Afegir nou exercici anual"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            {/* Escàner OCR */}
-            <button
-              onClick={() => setIsOcrOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 hover:bg-white/10 transition"
-            >
-              <ScanLine className="w-3.5 h-3.5 text-yellow-400" />
-              <span>Escàner OCR</span>
-            </button>
-
             {/* Estat Núvol Firebase */}
             <button
-              onClick={() => setIsCloudModalOpen(true)}
-              title="Estat de sincronització al núvol"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
-                cloudStatus === 'synced'
-                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                  : cloudStatus === 'connecting'
-                  ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-                  : 'bg-white/5 border-white/15 hover:bg-white/10'
+              type="button"
+              onClick={() => setShowCloudModal(true)}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                fbStatus === 'synced'
+                  ? darkMode
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                    : 'bg-emerald-500/15 border-emerald-600/35 text-emerald-800'
+                  : fbStatus === 'connecting'
+                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                  : fbStatus === 'error'
+                  ? 'bg-rose-500/15 border-rose-400/40 text-rose-400'
+                  : `${theme.pill} hover:border-yellow-400/50`
               }`}
+              title="Estat de sincronització amb Firebase"
             >
-              {cloudStatus === 'synced' ? (
+              {fbStatus === 'synced' ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Sincronitzat</span>
+                  <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="hidden sm:inline">Sincronitzat</span>
+                </>
+              ) : fbStatus === 'connecting' ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span className="hidden sm:inline">Connectant...</span>
                 </>
               ) : (
                 <>
-                  <CloudOff className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden md:inline">Núvol</span>
+                  <CloudOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="hidden sm:inline">Núvol</span>
                 </>
               )}
             </button>
 
-            {/* Botó PIN Seguretat */}
+            {/* Botó Seguretat PIN */}
             <button
-              onClick={() => setIsPinModalOpen(true)}
-              title={isUnlocked ? 'Tresoreria desbloquejada (Configurar PIN)' : 'Bloquejat en mode consulta'}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition ${
-                !isUnlocked
-                  ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
-                  : pinCode
-                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'
-                  : 'bg-white/5 border-white/15 hover:bg-white/10'
+              type="button"
+              onClick={() => {
+                setPinError('');
+                setPinInput('');
+                setNewPinInput('');
+                setShowPinModal(true);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                cloudPin && !canEdit
+                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-400'
+                  : `${theme.pill} hover:border-yellow-400/50`
               }`}
+              title={cloudPin ? (canEdit ? 'Sessió desbloquejada (Gestionar PIN)' : 'Bloquejat amb PIN (Desbloquejar)') : 'Configurar PIN de seguretat'}
             >
-              {isUnlocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{!isUnlocked ? 'Consulta' : 'PIN'}</span>
+              {cloudPin && !canEdit ? (
+                <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              ) : (
+                <Unlock className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+              )}
+              <span className="hidden md:inline">PIN</span>
             </button>
 
-            {/* Tema Clar/Fosc */}
+            {/* Botó Escàner OCR de Tiquets */}
             <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="p-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 transition"
-              title="Canviar tema clar/fosc"
+              type="button"
+              onClick={() => requireEditPermission(() => setShowOcrModal(true))}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
+              title="Escanejar foto de tiquet"
             >
-              {darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4" />}
+              <ScanLine className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+              <span className="hidden xl:inline">Escàner OCR</span>
             </button>
 
-            {/* Nou Moviment */}
+            {/* Botó Principal + Nou Moviment */}
             <button
+              type="button"
               onClick={() => openNewMovementModal()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-yellow-400 hover:bg-yellow-300 text-[#14200f] shadow-lg shadow-yellow-500/20 transition"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-300 hover:from-yellow-300 hover:to-yellow-200 text-[#14200f] font-extrabold text-xs shadow-[0_6px_20px_rgba(250,204,21,0.28)] border border-yellow-200/80 transition cursor-pointer"
             >
-              <Plus className="w-4 h-4" />
-              <span>Nou moviment</span>
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Nou moviment</span>
             </button>
-          </div>
-        </div>
 
-        {/* Barra de pestanyes d'escriptori */}
-        <div className="hidden md:block border-t border-white/10">
-          <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-            <nav className="flex items-center gap-1 py-1.5">
-              {[
-                { id: 'portada', label: 'Portada', icon: Flame },
-                { id: 'control', label: 'Centre de control', icon: LayoutDashboard },
-                { id: 'moviments', label: `Moviments (${exerciciMoviments.length})`, icon: Receipt },
-                { id: 'actes', label: `Actes i Barres (${actesSummary.length})`, icon: FolderKanban },
-                { id: 'informes', label: 'Informes i Acta PDF', icon: FileText }
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition ${
-                      active
-                        ? 'bg-yellow-400 text-[#14200f]'
-                        : darkMode
-                        ? 'text-white/75 hover:text-white hover:bg-white/5'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            {!isUnlocked && (
-              <button
-                onClick={() => setIsPinModalOpen(true)}
-                className="text-xs text-rose-300 hover:underline flex items-center gap-1 font-semibold"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Mode només lectura · Introdueix PIN per editar
-              </button>
-            )}
+            {/* Selector Mode Fosc / Clar */}
+            <button
+              type="button"
+              onClick={() => setDarkMode(!darkMode)}
+              className={`p-2 rounded-xl border transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
+              title={darkMode ? 'Canviar a mode clar' : 'Canviar a mode fosc'}
+            >
+              {darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4 text-[#14200f]" />}
+            </button>
           </div>
         </div>
       </header>
 
-      {/* CONTINGUT PRINCIPAL */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {/* ================================================================
-            VISTA 1: PORTADA EXECUTIVA + RADAR D'ATENCIÓ IMMEDIATA
-           ================================================================ */}
-        {activeTab === 'portada' && (
-          <>
-            {/* HERO BANNER PRINCIPAL */}
-            <section className="relative overflow-hidden rounded-3xl border border-yellow-400/20 bg-gradient-to-br from-[#1b2d14] via-[#13210e] to-[#0d1609] p-6 sm:p-10 shadow-2xl">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                {/* Columna Esquerra */}
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-yellow-400/15 text-yellow-300 border border-yellow-400/30">
-                      <Flame className="w-3.5 h-3.5" />
-                      TRESORERIA OFICIAL · EXERCICI {selectedExercici.toUpperCase()}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-400/15 text-emerald-300 border border-emerald-400/30">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      {metrics.totalCount} moviments verificats
+      {/* ==================================================================== */}
+      {/* COS PRINCIPAL AMB MENÚ FLOTANT DESPLEGABLE A TOTES LES PÀGINES       */}
+      {/* ==================================================================== */}
+      <div className="w-full px-4 sm:px-6 pt-5 flex gap-6 relative z-10 md:pl-24">
+        {/* MENÚ FLOTANT ESPECULAR DESPLEGABLE AL PASSAR EL CURSOR */}
+        <aside
+          onMouseEnter={() => setFloatingNavHovered(true)}
+          onMouseLeave={() => setFloatingNavHovered(false)}
+          className={`hidden md:flex flex-col shrink-0 fixed left-4 top-24 z-40 transition-all duration-300 ease-out no-print ${
+            isExpandedMenu ? 'w-64' : 'w-[66px]'
+          }`}
+        >
+          <div
+            className={`rounded-3xl border p-3 space-y-2 transition-all duration-300 backdrop-blur-2xl ${
+              darkMode
+                ? 'bg-[#0b1709]/88 border-yellow-400/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_25px_55px_-12px_rgba(0,0,0,0.85)]'
+                : 'bg-white/95 border-amber-500/35 shadow-2xl shadow-black/15'
+            }`}
+          >
+            <div className="flex items-center justify-between px-2 py-1 min-h-[28px]">
+              {isExpandedMenu ? (
+                <span className={`text-[10px] font-extrabold uppercase tracking-[0.18em] whitespace-nowrap ${theme.muted}`}>
+                  Navegació Flotant
+                </span>
+              ) : (
+                <div className="w-full flex justify-center">
+                  <span className="w-2 h-2 rounded-full bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.8)]" />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setFloatingNavHovered(false);
+                    }}
+                    title={!isExpandedMenu ? item.label : undefined}
+                    className={`w-full flex items-center ${
+                      isExpandedMenu ? 'justify-between px-3' : 'justify-center px-0'
+                    } gap-2 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer relative ${
+                      active
+                        ? 'bg-gradient-to-r from-yellow-400 to-amber-300 text-[#14200f] shadow-[0_6px_18px_rgba(250,204,21,0.3)] border border-yellow-200/70'
+                        : darkMode
+                        ? `${theme.muted} hover:bg-white/[0.06] hover:text-yellow-300`
+                        : `${theme.muted} hover:bg-[#14200f]/[0.06] hover:text-[#14200f]`
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {isExpandedMenu && <span className="truncate whitespace-nowrap">{item.label}</span>}
+                    </div>
+                    {isExpandedMenu && item.badge !== undefined && item.badge !== null && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold num-tabular shrink-0 ${
+                          active
+                            ? 'bg-[#14200f]/15 text-[#14200f]'
+                            : darkMode
+                            ? 'bg-white/10 text-white/80'
+                            : 'bg-[#14200f]/10 text-[#14200f]/80'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                    {!isExpandedMenu && item.id === 'pendents' && pendingTotalCount > 0 && (
+                      <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {isExpandedMenu && (
+              <div className={`pt-3 border-t ${theme.divider} space-y-2 animate-view-enter`}>
+                <button
+                  onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
+                  className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer whitespace-nowrap ${
+                    darkMode
+                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/35 text-emerald-300'
+                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-600/30 text-emerald-800'
+                  }`}
+                >
+                  <Calculator className="w-3.5 h-3.5 shrink-0" />
+                  <span>Arqueig Tancament Barra</span>
+                </button>
+
+                <div className={`p-3 rounded-2xl border ${theme.subCard}`}>
+                  <div className="flex items-center justify-between text-[11px] font-bold mb-1">
+                    <span className={theme.muted}>Rol d’Accés</span>
+                    <span className={canEdit ? 'text-emerald-400' : 'text-amber-400'}>
+                      {canEdit ? 'Tresoreria' : 'Consulta'}
                     </span>
                   </div>
+                  <p className={`text-[11px] leading-relaxed ${theme.muted}`}>
+                    {canEdit
+                      ? 'Edició activa. Tots els canvis es guarden i se sincronitzen.'
+                      : 'Mode lectura. Introdueix el PIN per registrar moviments.'}
+                  </p>
+                </div>
 
-                  <div className="flex items-start sm:items-center gap-4">
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-yellow-400 to-amber-500 flex items-center justify-center text-[#14200f] shadow-xl shadow-yellow-500/25 shrink-0">
-                      <Flame className="w-9 h-9" />
+                <button
+                  onClick={() => setShowInstallModal(true)}
+                  className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap ${theme.pill} hover:border-yellow-400/50`}
+                >
+                  <Smartphone className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
+                  <span>Instal·lar App Mòbil</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </aside>
+
+        {/* ÀREA PRINCIPAL DE CONTINGUT */}
+        <main className="flex-1 min-w-0 space-y-6">
+          {/* ================================================================ */}
+          {/* VISTA 1: PORTADA FUTURISTA (BENTO GRID + SPARKLINES + LIQUIDITAT) */}
+          {/* ================================================================ */}
+          {activeTab === 'portada' && (
+            <div key="portada" className="space-y-6 animate-view-enter">
+              {/* HERO BENTO COCKPIT */}
+              <section className="rounded-3xl border border-white/[0.12] bg-gradient-to-br from-[#162b11]/95 via-[#0f1f0c]/95 to-[#091207]/95 backdrop-blur-2xl p-6 sm:p-8 lg:p-10 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_28px_60px_-15px_rgba(0,0,0,0.8)] relative overflow-hidden">
+                <div className="absolute -right-20 -top-24 w-96 h-96 rounded-full bg-yellow-400/[0.12] blur-3xl pointer-events-none" />
+                <div className="absolute -left-16 -bottom-24 w-80 h-80 rounded-full bg-emerald-400/[0.08] blur-3xl pointer-events-none" />
+
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-center relative z-10">
+                  {/* Columna Esquerra */}
+                  <div className="xl:col-span-7 space-y-5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-[11px] font-extrabold tracking-wide uppercase shadow-[0_0_20px_rgba(250,204,21,0.12)]">
+                        <Flame className="w-3.5 h-3.5" />
+                        TRESORERIA OFICIAL · EXERCICI {selectedYear}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {stats.count} moviments verificats
+                      </span>
+                    </div>
+
+                    <div className="flex items-start sm:items-center gap-4">
+                      <DracEmblem size="lg" />
+                      <div>
+                        <h1
+                          style={{ color: '#ffffff' }}
+                          className="font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white"
+                        >
+                          El Tresor del{' '}
+                          <span className="bg-gradient-to-r from-yellow-300 via-yellow-400 to-amber-400 bg-clip-text text-transparent">
+                            Drac
+                          </span>
+                        </h1>
+                        <p className="text-sm sm:text-base text-white/75 mt-1.5 max-w-xl leading-relaxed">
+                          Gestió econòmica integral de la colla: control d’actes, barres, pirotècnia, subvencions i justificants en temps real.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <button
+                        onClick={() => setActiveTab('control')}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-300 hover:from-yellow-300 hover:to-yellow-200 text-[#14200f] font-extrabold text-sm shadow-[0_10px_28px_rgba(250,204,21,0.28)] border border-yellow-200/80 transition cursor-pointer"
+                      >
+                        <Compass className="w-4 h-4" />
+                        <span>Entrar al Centre de control</span>
+                      </button>
+                      <button
+                        onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-sm backdrop-blur-md transition cursor-pointer"
+                      >
+                        <Calculator className="w-4 h-4" />
+                        <span>Tancament de Barra</span>
+                      </button>
+                      <button
+                        onClick={() => setShowInstallModal(true)}
+                        className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-white font-bold text-sm backdrop-blur-md transition cursor-pointer"
+                      >
+                        <Smartphone className="w-4 h-4 text-yellow-400" />
+                        <span>App Mòbil</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Columna Dreta: Panell Bento de Telemetria Financera */}
+                  <div className="xl:col-span-5">
+                    <div className="rounded-3xl border border-white/[0.14] bg-[#0a1508]/80 backdrop-blur-2xl p-5 sm:p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_20px_40px_rgba(0,0,0,0.5)] space-y-4">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-yellow-300/90">
+                          CAIXA DEL TRESOR ({selectedYear.toUpperCase()})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[11px] font-bold">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]" />
+                          En directe
+                        </span>
+                      </div>
+
+                      <div>
+                        <div className="text-xs text-white/60 font-medium">Saldo net disponible</div>
+                        <div className="font-display text-3xl sm:text-4xl font-black bg-gradient-to-r from-yellow-200 via-yellow-400 to-amber-400 bg-clip-text text-transparent num-tabular mt-0.5">
+                          {formatEUR(stats.saldo)}
+                        </div>
+                        <button
+                          onClick={() => setActiveTab('moviments')}
+                          className="inline-flex items-center gap-1 text-xs font-bold text-white/75 hover:text-yellow-300 mt-1.5 transition cursor-pointer"
+                        >
+                          <span>Inspeccionar desglossament complet</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* Barra Visual de Proporció Efectiu vs Compte Bancari */}
+                      <div className="pt-2.5 border-t border-white/10 space-y-2.5">
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="rounded-xl bg-white/[0.04] border border-white/[0.09] px-3 py-2.5 flex items-center gap-2.5">
+                            <Banknote className="w-4 h-4 text-yellow-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-white/55">
+                                Efectiu ({liquidityRatio.cashPct}%)
+                              </div>
+                              <div className="font-display font-extrabold text-xs sm:text-sm text-white num-tabular truncate">
+                                {formatEUR(stats.efectiu)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="rounded-xl bg-white/[0.04] border border-white/[0.09] px-3 py-2.5 flex items-center gap-2.5">
+                            <Landmark className="w-4 h-4 text-sky-400 shrink-0" />
+                            <div className="min-w-0">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-white/55">
+                                Banc ({liquidityRatio.bankPct}%)
+                              </div>
+                              <div className="font-display font-extrabold text-xs sm:text-sm text-sky-300 num-tabular truncate">
+                                {formatEUR(stats.banc)}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Indicador de barra bicolor */}
+                        <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden flex gap-0.5">
+                          <div
+                            className="h-full bg-gradient-to-r from-yellow-400 to-amber-300 rounded-l-full transition-all duration-500"
+                            style={{ width: `${liquidityRatio.cashPct}%` }}
+                          />
+                          <div
+                            className="h-full bg-gradient-to-r from-sky-400 to-cyan-300 rounded-r-full transition-all duration-500"
+                            style={{ width: `${liquidityRatio.bankPct}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* Targetes Ingressos i Despeses amb Gràfics Sparkline en Viu */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-b from-emerald-500/15 to-emerald-500/[0.04] p-3.5 relative overflow-hidden">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-emerald-300/90">Ingressos</span>
+                            <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                          </div>
+                          <div className="font-display text-base sm:text-lg font-black text-emerald-300 num-tabular mt-0.5">
+                            {formatEUR(stats.ingressos)}
+                          </div>
+                          <div className="h-9 w-full mt-1.5 -mx-1">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <AreaChart data={sparklineSeries}>
+                                <defs>
+                                  <linearGradient id="sparkInGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#34d399" stopOpacity={0.45} />
+                                    <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
+                                  </linearGradient>
+                                </defs>
+                                <Area
+                                  type="monotone"
+                                  dataKey="Ingressos"
+                                  stroke="#34d399"
+                                  strokeWidth={2}
+                                  fill="url(#sparkInGrad)"
+                                  isAnimationActive={false}
+                                />
+                              </AreaChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+
+                        <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-b from-rose-500/15 to-rose-500/[0.04] p-3.5 relative overflow-hidden">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-rose-300/90">Despeses</span>
+                            <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
+                          </div>
+                          <div className="font-display text-base sm:text-lg font-black text-rose-300 num-tabular mt-0.5">
+                            {formatEUR(stats.despeses)}
+                          </div>
+                          <div className="h-9 w-full mt-1.5 -mx-1">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <AreaChart data={sparklineSeries}>
+                                <defs>
+                                  <linearGradient id="sparkOutGrad" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#fb7185" stopOpacity={0.45} />
+                                    <stop offset="100%" stopColor="#fb7185" stopOpacity={0} />
+                                  </linearGradient>
+                                </defs>
+                                <Area
+                                  type="monotone"
+                                  dataKey="Despeses"
+                                  stroke="#fb7185"
+                                  strokeWidth={2}
+                                  fill="url(#sparkOutGrad)"
+                                  isAnimationActive={false}
+                                />
+                              </AreaChart>
+                            </ResponsiveContainer>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* RADAR D'ATENCIÓ IMMEDIATA */}
+              <section className={`rounded-3xl border p-5 sm:p-6 space-y-5 ${theme.card}`}>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400/20 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(251,191,36,0.15)]">
+                      <Zap className="w-5 h-5" />
                     </div>
                     <div>
-                      <h1 className="font-display text-3xl sm:text-5xl font-black tracking-tight text-white">
-                        El Tresor del <span className="text-yellow-400">Drac</span>
-                      </h1>
-                      <p className="text-sm sm:text-base text-white/80 mt-1.5 max-w-xl">
-                        Gestió econòmica integral de la colla: control d’actes, barres, pirotècnia, subvencions i justificants en temps real.
+                      <h2
+                        style={{ color: darkMode ? '#ffffff' : '#14200f' }}
+                        className="font-display font-black text-base sm:text-lg"
+                      >
+                        Radar d’atenció immediata
+                      </h2>
+                      <p className={`text-xs ${theme.muted}`}>
+                        Partides pendents de retornar a membres o factures per liquidar ({selectedYear})
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <button
-                      onClick={() => setActiveTab('control')}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-bold text-sm shadow-lg shadow-yellow-500/20 transition"
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`px-3 py-1.5 rounded-full border text-xs font-extrabold num-tabular ${
+                        darkMode
+                          ? 'bg-yellow-400/15 border-yellow-400/35 text-yellow-300'
+                          : 'bg-amber-500/15 border-amber-500/35 text-amber-800'
+                      }`}
                     >
-                      <LayoutDashboard className="w-4 h-4" />
-                      <span>Entrar al Centre de control</span>
+                      Retorns: {formatEUR(stats.retornsPendentsTotal)}
+                    </span>
+                    <span
+                      className={`px-3 py-1.5 rounded-full border text-xs font-extrabold num-tabular ${
+                        darkMode
+                          ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                          : 'bg-rose-500/15 border-rose-500/35 text-rose-700'
+                      }`}
+                    >
+                      Per pagar: {formatEUR(stats.facturesPendentsTotal)}
+                    </span>
+                    <button
+                      onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-[#091107] text-xs font-extrabold shadow-[0_4px_14px_rgba(16,185,129,0.3)] transition cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Enviar WhatsApp</span>
                     </button>
                     <button
-                      onClick={() =>
-                        showToast(
-                          'Al mòbil: prem Compartir (iOS) o Menú ⋮ (Android) → "Afegir a la pantalla d’inici"'
-                        )
-                      }
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 text-white border border-white/15 font-semibold text-sm transition"
+                      onClick={() => handleCopyText(buildRadarSummaryText(), 'radar')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${theme.pill}`}
                     >
-                      <Smartphone className="w-4 h-4 text-yellow-400" />
-                      <span>Instal·lar App Mòbil</span>
+                      {copiedId === 'radar' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>Copiar</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Columna Dreta: Targeta Caixa del Tresor */}
-                <div className="lg:col-span-5">
-                  <div className="rounded-2xl bg-black/35 border border-white/15 p-6 backdrop-blur-md space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold tracking-widest uppercase text-white/70">
-                        CAIXA DEL TRESOR ({selectedExercici.toUpperCase()})
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-yellow-400/15 text-yellow-300 border border-yellow-400/25">
-                        <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse" />
-                        En directe
-                      </span>
-                    </div>
-
-                    <div>
-                      <div className="text-xs text-white/65">Saldo net disponible</div>
-                      <div className="font-display text-4xl sm:text-5xl font-black text-yellow-400 num-tabular mt-0.5">
-                        {formatEuro(metrics.saldoNet)}
-                      </div>
-                      <button
-                        onClick={() => setActiveTab('moviments')}
-                        className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-yellow-300/90 hover:text-yellow-300"
-                      >
-                        <span>Inspeccionar desglossament complet</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 pt-2">
-                      <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/25 p-3.5">
-                        <div className="text-xs text-emerald-200/80">Ingressos</div>
-                        <div className="font-display font-extrabold text-lg text-emerald-300 num-tabular mt-0.5">
-                          {formatEuro(metrics.ingressos)}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {stats.retornsList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                          <RefreshCw className="w-3 h-3" />
+                          <span>PENDENT RETORNAR A {item.member?.toUpperCase()}</span>
+                        </div>
+                        <div className="font-display font-bold text-base truncate mt-0.5">{item.concept}</div>
+                        <div className={`text-xs mt-0.5 truncate ${theme.muted}`}>
+                          {formatDateShort(item.date)} · {item.act}
                         </div>
                       </div>
-                      <div className="rounded-xl bg-rose-500/15 border border-rose-400/25 p-3.5">
-                        <div className="text-xs text-rose-200/80">Despeses</div>
-                        <div className="font-display font-extrabold text-lg text-rose-300 num-tabular mt-0.5">
-                          {formatEuro(metrics.despeses)}
+                      <div className="text-right shrink-0 space-y-1.5">
+                        <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                          {formatEUR(item.amount)}
                         </div>
+                        <button
+                          onClick={() => handleMarkReturned(item)}
+                          className="px-3.5 py-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs shadow-md transition cursor-pointer"
+                        >
+                          Marcar retornat
+                        </button>
                       </div>
                     </div>
-                  </div>
-                </div>
-              </div>
-            </section>
+                  ))}
 
-            {/* RADAR D'ATENCIÓ IMMEDIATA */}
-            <section className={`rounded-3xl border p-5 sm:p-6 ${theme.surface}`}>
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-400 flex items-center justify-center shrink-0">
-                    <AlertTriangle className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className={`font-display font-black text-lg ${darkMode ? 'text-white' : 'text-[#14200f]'}`}>
-                      Radar d’atenció immediata
-                    </h2>
-                    <p className={`text-xs ${theme.muted}`}>
-                      Partides pendents de retornar a membres o factures per liquidar ({selectedExercici})
-                    </p>
-                  </div>
-                </div>
+                  {stats.facturesList.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl border border-rose-400/35 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4"
+                    >
+                      <div className="min-w-0">
+                        <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>FACTURA / DESPESA PENDENT DE PAGAR</span>
+                        </div>
+                        <div className="font-display font-bold text-base truncate mt-0.5">{item.concept}</div>
+                        <div className={`text-xs mt-0.5 truncate ${theme.muted}`}>
+                          {formatDateShort(item.date)} · {item.act}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 space-y-1.5">
+                        <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
+                          {formatEUR(item.amount)}
+                        </div>
+                        <button
+                          onClick={() => handleMarkPaid(item)}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#091107] font-extrabold text-xs shadow-md transition cursor-pointer"
+                        >
+                          Marcar pagat
+                        </button>
+                      </div>
+                    </div>
+                  ))}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30 num-tabular">
-                    Retorns: {formatEuro(metrics.retornsPendents)}
-                  </span>
-                  <span className="px-3 py-1.5 rounded-full text-xs font-bold bg-rose-500/15 text-rose-300 border border-rose-400/30 num-tabular">
-                    Per pagar: {formatEuro(metrics.facturesPendents)}
-                  </span>
+                  {stats.retornsList.length === 0 && stats.facturesList.length === 0 && (
+                    <div className="md:col-span-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-center">
+                      <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
+                      <div className="font-display font-bold text-base text-emerald-300">
+                        Tot al dia! Cap retorn ni factura pendent.
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* ACTES DESTACATS A LA PORTADA */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display font-extrabold text-base">Actes i Projectes Recents</h3>
                   <button
-                    onClick={() => openWhatsAppMessage(buildRadarWhatsAppText())}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-[#0c1409] transition"
+                    onClick={() => setActiveTab('actes')}
+                    className={`text-xs font-bold hover:underline cursor-pointer ${theme.accentText}`}
                   >
-                    <Share2 className="w-3.5 h-3.5" />
-                    <span>Enviar WhatsApp</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(buildRadarWhatsAppText());
-                      showToast('Resum copiat al porta-retalls');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-white/15 hover:bg-white/10 transition"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copiar</span>
+                    Veure tots els actes ({acts.length}) →
                   </button>
                 </div>
-              </div>
-
-              {pendingItems.length === 0 ? (
-                <div className="py-8 text-center">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
-                  <p className="font-bold text-sm">Cap partida pendent!</p>
-                  <p className={`text-xs ${theme.muted}`}>
-                    Tots els retorns a membres i factures estan al dia.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5">
-                  {pendingItems.map((item) => {
-                    const isReturn = item.estat === 'pendent_retorn';
-                    return (
-                      <div
-                        key={item.id}
-                        className={`rounded-2xl border p-4 flex items-center justify-between gap-4 transition ${
-                          isReturn
-                            ? 'bg-amber-500/10 border-amber-400/30'
-                            : 'bg-rose-500/10 border-rose-400/30'
-                        }`}
-                      >
-                        <div className="space-y-1 min-w-0">
-                          <div
-                            className={`text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 ${
-                              isReturn ? 'text-amber-300' : 'text-rose-300'
-                            }`}
-                          >
-                            {isReturn ? (
-                              <>
-                                <RefreshCw className="w-3 h-3" />
-                                <span>PENDENT RETORNAR A {item.pagatPer?.toUpperCase()}</span>
-                              </>
-                            ) : (
-                              <>
-                                <AlertTriangle className="w-3 h-3" />
-                                <span>FACTURA / DESPESA PENDENT DE PAGAR</span>
-                              </>
-                            )}
-                          </div>
-                          <div className={`font-display font-bold text-base truncate ${theme.heading}`}>
-                            {item.concepte}
-                          </div>
-                          <div className={`text-xs truncate ${theme.muted}`}>
-                            {formatDateCAT(item.data)} · {item.acte}
-                          </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {actsWithTotals.slice(0, 3).map((act) => (
+                    <div
+                      key={act.id}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setFilterType('tots');
+                        setFilterCategory('totes');
+                        setFilterEvent('tots');
+                        setFilterStatus('tots');
+                        setFilterAct(act.name);
+                        setActiveTab('moviments');
+                      }}
+                      className={`rounded-2xl border p-5 transition duration-200 cursor-pointer ${theme.card} ${theme.cardHover}`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${darkMode ? 'bg-yellow-400/15 border border-yellow-400/25 text-yellow-300' : 'bg-amber-500/15 text-amber-800'}`}>
+                          {formatDateShort(act.date)}
+                        </span>
+                        <span className={`font-display font-black text-sm num-tabular ${act.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {act.balanc >= 0 ? '+' : ''}{formatEUR(act.balanc)}
+                        </span>
+                      </div>
+                      <h4 className="font-display font-extrabold text-base truncate">{act.name}</h4>
+                      <p className={`text-xs mt-1 line-clamp-2 ${theme.muted}`}>{act.description}</p>
+                      <div className={`grid grid-cols-2 gap-2 mt-4 pt-3 border-t text-xs ${theme.divider}`}>
+                        <div>
+                          <span className={theme.muted}>Ingressos: </span>
+                          <span className="font-bold text-emerald-400 num-tabular">{formatEUR(act.ingressos)}</span>
                         </div>
-
-                        <div className="text-right shrink-0 space-y-2">
-                          <div
-                            className={`font-display font-black text-lg num-tabular ${
-                              isReturn ? 'text-amber-300' : 'text-rose-300'
-                            }`}
-                          >
-                            {formatEuro(item.import)}
-                          </div>
-                          <button
-                            onClick={() => markAsSettled(item)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-                              isReturn
-                                ? 'bg-yellow-400 hover:bg-yellow-300 text-[#14200f]'
-                                : 'bg-emerald-400 hover:bg-emerald-300 text-[#14200f]'
-                            }`}
-                          >
-                            {isReturn ? 'Marcar retornat' : 'Marcar pagat'}
-                          </button>
+                        <div className="text-right">
+                          <span className={theme.muted}>Despeses: </span>
+                          <span className="font-bold text-rose-400 num-tabular">{formatEUR(act.despeses)}</span>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* RESUM D'ACTES DESTACATS A LA PORTADA */}
-            <section className={`rounded-3xl border p-5 sm:p-6 ${theme.surface}`}>
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className={`font-display font-black text-lg ${theme.heading}`}>
-                    Rendiment per Actes i Barres
-                  </h3>
-                  <p className={`text-xs ${theme.muted}`}>
-                    Balanç econòmic net de cada correfoc, barra o partida de gestió
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('actes')}
-                  className="text-xs font-bold text-yellow-400 hover:underline"
-                >
-                  Veure tots ({actesSummary.length}) →
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {actesSummary.slice(0, 6).map((act) => (
-                  <div
-                    key={act.acte}
-                    className={`rounded-2xl border p-4 space-y-3 ${theme.surfaceSubtle}`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className={`font-display font-bold text-sm leading-snug ${theme.heading}`}>
-                        {act.acte}
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-lg text-xs font-extrabold num-tabular shrink-0 ${
-                          act.balanc >= 0
-                            ? 'bg-emerald-500/20 text-emerald-300'
-                            : 'bg-rose-500/20 text-rose-300'
-                        }`}
-                      >
-                        {act.balanc >= 0 ? '+' : ''}
-                        {formatEuro(act.balanc)}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className={theme.muted}>Ingressos:</span>
-                        <div className="font-bold text-emerald-400 num-tabular">
-                          {formatEuro(act.ingressos)}
-                        </div>
-                      </div>
-                      <div>
-                        <span className={theme.muted}>Despeses:</span>
-                        <div className="font-bold text-rose-400 num-tabular">
-                          {formatEuro(act.despeses)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-white/10 flex items-center justify-between">
-                      <button
-                        onClick={() => {
-                          setFilterActe(act.acte);
-                          setActiveTab('moviments');
-                        }}
-                        className="text-[11px] font-semibold text-yellow-400 hover:underline"
-                      >
-                        {act.count} moviments
-                      </button>
-                      <button
-                        onClick={() => openWhatsAppMessage(buildActeWhatsAppText(act))}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400 hover:underline"
-                      >
-                        <Share2 className="w-3 h-3" />
-                        <span>WhatsApp</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </>
-        )}
-
-        {/* ================================================================
-            VISTA 2: CENTRE DE CONTROL (KPIs + GRÀFICS ANALÍTICS)
-           ================================================================ */}
-        {activeTab === 'control' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className={`font-display text-2xl sm:text-3xl font-black ${theme.heading}`}>
-                  Centre de Control Econòmic
-                </h1>
-                <p className={`text-xs ${theme.muted}`}>
-                  Anàlisi visual d’ingressos, despeses per partida i rendibilitat d’actes ({selectedExercici})
-                </p>
-              </div>
-              <button
-                onClick={() => openNewMovementModal()}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-bold text-xs"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Registrar moviment</span>
-              </button>
-            </div>
-
-            {/* 4 Targetes KPI */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className={`rounded-2xl border p-5 ${theme.surface}`}>
-                <div className="flex items-center justify-between text-xs font-semibold text-yellow-400">
-                  <span>SALDO NET ACTUAL</span>
-                  <Wallet className="w-4 h-4" />
-                </div>
-                <div className={`font-display text-2xl font-black mt-2 num-tabular ${theme.heading}`}>
-                  {formatEuro(metrics.saldoNet)}
-                </div>
-                <div className={`text-xs mt-1 ${theme.muted}`}>
-                  {metrics.totalCount} moviments registrats
-                </div>
-              </div>
-
-              <div className={`rounded-2xl border p-5 ${theme.surface}`}>
-                <div className="flex items-center justify-between text-xs font-semibold text-emerald-400">
-                  <span>INGRESSOS TOTALS</span>
-                  <ArrowUpRight className="w-4 h-4" />
-                </div>
-                <div className="font-display text-2xl font-black text-emerald-400 mt-2 num-tabular">
-                  {formatEuro(metrics.ingressos)}
-                </div>
-                <div className={`text-xs mt-1 ${theme.muted}`}>Barres, correfocs i subvencions</div>
-              </div>
-
-              <div className={`rounded-2xl border p-5 ${theme.surface}`}>
-                <div className="flex items-center justify-between text-xs font-semibold text-rose-400">
-                  <span>DESPESES TOTALS</span>
-                  <ArrowDownRight className="w-4 h-4" />
-                </div>
-                <div className="font-display text-2xl font-black text-rose-400 mt-2 num-tabular">
-                  {formatEuro(metrics.despeses)}
-                </div>
-                <div className={`text-xs mt-1 ${theme.muted}`}>Pirotècnia, proveïdors i gestió</div>
-              </div>
-
-              <div className={`rounded-2xl border p-5 ${theme.surface}`}>
-                <div className="flex items-center justify-between text-xs font-semibold text-amber-400">
-                  <span>PENDENT LIQUIDAR</span>
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div className="font-display text-2xl font-black text-amber-400 mt-2 num-tabular">
-                  {formatEuro(metrics.retornsPendents + metrics.facturesPendents)}
-                </div>
-                <div className={`text-xs mt-1 ${theme.muted}`}>
-                  Retorns: {formatEuro(metrics.retornsPendents)} · Factures: {formatEuro(metrics.facturesPendents)}
-                </div>
-              </div>
-            </div>
-
-            {/* Gràfics */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className={`lg:col-span-7 rounded-3xl border p-5 ${theme.surface}`}>
-                <h3 className={`font-display font-bold text-base mb-1 ${theme.heading}`}>
-                  Comparativa Ingressos vs Despeses per Acte
-                </h3>
-                <p className={`text-xs mb-4 ${theme.muted}`}>
-                  Principals actes i partides de l’exercici {selectedExercici}
-                </p>
-                <div className="h-72 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={actesSummary.slice(0, 6)}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                      <XAxis
-                        dataKey="acte"
-                        tick={{ fill: darkMode ? '#cbd5e1' : '#334155', fontSize: 11 }}
-                        interval={0}
-                        angle={-15}
-                        textAnchor="end"
-                        height={55}
-                      />
-                      <YAxis tick={{ fill: darkMode ? '#cbd5e1' : '#334155', fontSize: 11 }} />
-                      <Tooltip
-                        formatter={(val) => formatEuro(val)}
-                        contentStyle={{
-                          backgroundColor: '#14200f',
-                          borderColor: 'rgba(250,204,21,0.3)',
-                          borderRadius: '12px',
-                          color: '#fff'
-                        }}
-                      />
-                      <Bar dataKey="ingressos" name="Ingressos" fill="#34d399" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="despeses" name="Despeses" fill="#fb7185" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              <div className={`lg:col-span-5 rounded-3xl border p-5 ${theme.surface}`}>
-                <h3 className={`font-display font-bold text-base mb-1 ${theme.heading}`}>
-                  Distribució de Despeses
-                </h3>
-                <p className={`text-xs mb-4 ${theme.muted}`}>Pes de cada categoria sobre la despesa total</p>
-                <div className="h-56 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={categoryBreakdown}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={52}
-                        outerRadius={82}
-                        paddingAngle={3}
-                      >
-                        {categoryBreakdown.map((_, idx) => (
-                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(val) => formatEuro(val)}
-                        contentStyle={{
-                          backgroundColor: '#14200f',
-                          borderColor: 'rgba(250,204,21,0.3)',
-                          borderRadius: '12px',
-                          color: '#fff'
-                        }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="space-y-1.5 mt-2">
-                  {categoryBreakdown.slice(0, 4).map((cat, idx) => (
-                    <div key={cat.name} className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                        />
-                        <span>{cat.name}</span>
-                      </div>
-                      <span className="font-bold num-tabular">{formatEuro(cat.value)}</span>
                     </div>
                   ))}
                 </div>
+              </section>
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* VISTA 2: CENTRE DE CONTROL FINTECH (DEGRADATS + DONUT CENTRAL)   */}
+          {/* ================================================================ */}
+          {activeTab === 'control' && (
+            <div key="control" className="space-y-6 animate-view-enter">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-black">Centre de Control Econòmic</h1>
+                  <p className={`text-xs sm:text-sm ${theme.muted}`}>
+                    Anàlisi visual de tresoreria, liquiditat bancària vs. efectiu i categories ({selectedYear})
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
+                    className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                  >
+                    <Calculator className="w-4 h-4 text-yellow-400" />
+                    <span>Arqueig Barra</span>
+                  </button>
+                  <button
+                    onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs shadow-[0_6px_20px_rgba(16,185,129,0.28)] transition cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>Compartir balanç WhatsApp</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-yellow-400/10 blur-xl pointer-events-none" />
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${theme.muted}`}>Saldo Net Caixa</span>
+                    <Wallet className="w-4 h-4 text-yellow-400" />
+                  </div>
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${theme.accentText}`}>
+                    {formatEUR(stats.saldo)}
+                  </div>
+                  <div className={`text-[11px] mt-1 num-tabular ${theme.muted}`}>
+                    Efectiu: {formatEUR(stats.efectiu)} · Banc: {formatEUR(stats.banc)}
+                  </div>
+                </div>
+
+                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-400/10 blur-xl pointer-events-none" />
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${theme.muted}`}>Ingressos Totals</span>
+                    <TrendingUp className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <div className="font-display text-2xl font-black text-emerald-400 num-tabular mt-2">
+                    {formatEUR(stats.ingressos)}
+                  </div>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Barres, actuacions i subvencions</div>
+                </div>
+
+                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-400/10 blur-xl pointer-events-none" />
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${theme.muted}`}>Despeses Totals</span>
+                    <TrendingDown className="w-4 h-4 text-rose-400" />
+                  </div>
+                  <div className="font-display text-2xl font-black text-rose-400 num-tabular mt-2">
+                    {formatEUR(stats.despeses)}
+                  </div>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Inclou {formatEUR(stats.facturesPendentsTotal)} pendents</div>
+                </div>
+
+                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-400/10 blur-xl pointer-events-none" />
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-bold ${theme.muted}`}>Compte Bancari Real Avui</span>
+                    <ShieldCheck className="w-4 h-4 text-sky-400" />
+                  </div>
+                  <div className="font-display text-2xl font-black text-sky-400 num-tabular mt-2">
+                    {formatEUR(stats.banc)}
+                  </div>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Abans de liquidar {formatEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* GRÀFIC DE BARRES AMB DEGRADATS LLUMINOSOS */}
+                <div className={`lg:col-span-7 rounded-2xl border p-5 ${theme.card}`}>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-display font-extrabold text-base">Evolució Mensual: Ingressos vs Despeses</h3>
+                    <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${theme.pill}`}>
+                      Telemetria {selectedYear}
+                    </span>
+                  </div>
+                  <div className="h-72 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlySeries} barGap={4}>
+                        <defs>
+                          <linearGradient id="fintechBarIn" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#34d399" stopOpacity={0.95} />
+                            <stop offset="100%" stopColor="#059669" stopOpacity={0.65} />
+                          </linearGradient>
+                          <linearGradient id="fintechBarOut" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#fb7185" stopOpacity={0.95} />
+                            <stop offset="100%" stopColor="#e11d48" stopOpacity={0.65} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? 'rgba(255,255,255,0.07)' : '#e2ebe0'} vertical={false} />
+                        <XAxis dataKey="name" stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
+                        <YAxis stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
+                        <Tooltip
+                          cursor={{ fill: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
+                          formatter={(value: any) => formatEUR(value)}
+                          labelStyle={{
+                            color: darkMode ? '#facc15' : '#14200f',
+                            fontWeight: 800,
+                            marginBottom: '4px'
+                          }}
+                          itemStyle={{
+                            color: darkMode ? '#ffffff' : '#14200f',
+                            fontWeight: 700
+                          }}
+                          contentStyle={{
+                            backgroundColor: darkMode ? 'rgba(10, 21, 8, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+                            backdropFilter: 'blur(12px)',
+                            borderColor: 'rgba(250, 204, 21, 0.35)',
+                            borderRadius: '14px',
+                            color: darkMode ? '#ffffff' : '#14200f',
+                            boxShadow: '0 12px 30px rgba(0,0,0,0.45)'
+                          }}
+                        />
+                        <Legend />
+                        <Bar dataKey="Ingressos" fill="url(#fintechBarIn)" radius={[7, 7, 2, 2]} />
+                        <Bar dataKey="Despeses" fill="url(#fintechBarOut)" radius={[7, 7, 2, 2]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* GRÀFIC DONUT CENTRAL AMB TOTAL AL MIG I DESGLOSSAMENT */}
+                <div className={`lg:col-span-5 rounded-2xl border p-5 flex flex-col justify-between ${theme.card}`}>
+                  <h3 className="font-display font-extrabold text-base mb-2">Distribució de Despeses per Categoria</h3>
+                  <div className="h-56 w-full relative">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={categoryBreakdown}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={62}
+                          outerRadius={88}
+                          paddingAngle={3}
+                          cornerRadius={6}
+                          stroke="none"
+                        >
+                          {categoryBreakdown.map((_, idx) => (
+                            <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(value: any) => formatEUR(value)}
+                          labelStyle={{
+                            color: darkMode ? '#facc15' : '#14200f',
+                            fontWeight: 800
+                          }}
+                          itemStyle={{
+                            color: darkMode ? '#ffffff' : '#14200f',
+                            fontWeight: 700
+                          }}
+                          contentStyle={{
+                            backgroundColor: darkMode ? 'rgba(10, 21, 8, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+                            backdropFilter: 'blur(12px)',
+                            borderColor: 'rgba(250, 204, 21, 0.35)',
+                            borderRadius: '14px',
+                            color: darkMode ? '#ffffff' : '#14200f',
+                            boxShadow: '0 12px 30px rgba(0,0,0,0.45)'
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className={`text-[10px] font-extrabold uppercase tracking-widest ${theme.muted}`}>
+                        Despesa Total
+                      </span>
+                      <span className="font-display font-black text-base sm:text-lg text-rose-400 num-tabular mt-0.5">
+                        {formatEUR(stats.despeses)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={`grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t text-xs ${theme.divider}`}>
+                    {categoryBreakdown.slice(0, 6).map((cat, idx) => (
+                      <div key={cat.name} className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
+                          />
+                          <span className="truncate font-semibold">{cat.name}</span>
+                        </div>
+                        <span className="font-bold num-tabular shrink-0 opacity-85">
+                          {formatEUR(cat.value)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ================================================================
-            VISTA 3: LLIBRE DE MOVIMENTS (FILTRES, TIQUETS I EDICIÓ)
-           ================================================================ */}
-        {activeTab === 'moviments' && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className={`font-display text-2xl sm:text-3xl font-black ${theme.heading}`}>
-                  Llibre de Moviments
-                </h1>
-                <p className={`text-xs ${theme.muted}`}>
-                  Mostrant {filteredMoviments.length} de {exerciciMoviments.length} moviments ({selectedExercici})
-                </p>
+          {/* ================================================================ */}
+          {/* VISTA 3: LLIBRE DE MOVIMENTS                                     */}
+          {/* ================================================================ */}
+          {activeTab === 'moviments' && (
+            <div key="moviments" className="space-y-5 animate-view-enter">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-black">Llibre de Moviments</h1>
+                  <p className={`text-xs sm:text-sm ${theme.muted}`}>
+                    Mostrant {filteredMovementsList.length} de {yearFilteredMovements.length} registres ({selectedYear})
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleExportCSV}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill}`}
+                  >
+                    <Download className="w-3.5 h-3.5 text-yellow-400" />
+                    <span>Exportar Excel/CSV</span>
+                  </button>
+                  <button
+                    onClick={() => openNewMovementModal()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nou apunt</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsOcrOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold"
+
+              {/* Barra de filtres i cerca */}
+              <div className={`rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 text-xs ${theme.card}`}>
+                <div className="lg:col-span-2 relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-yellow-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cercar concepte, acte, esdeveniment..."
+                    className={`w-full pl-9 pr-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+
+                <select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value)}
+                  className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
-                  <ScanLine className="w-4 h-4 text-yellow-400" />
-                  <span>Escàner OCR</span>
-                </button>
-                <button
-                  onClick={() => openNewMovementModal()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-yellow-400 text-[#14200f] text-xs font-bold"
+                  <option value="tots">Tipus: Tots</option>
+                  <option value="ingres">+ Ingressos</option>
+                  <option value="despesa">- Despeses</option>
+                </select>
+
+                <select
+                  value={filterCategory}
+                  onChange={(e) => setFilterCategory(e.target.value)}
+                  className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>Nou moviment</span>
-                </button>
-              </div>
-            </div>
+                  <option value="totes">Categoria: Totes</option>
+                  {allCategories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
 
-            {/* Barra de filtres */}
-            <div className={`rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 ${theme.surface}`}>
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-yellow-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cercar concepte, persona, nota..."
-                  className={`w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                />
-              </div>
+                <select
+                  value={filterAct}
+                  onChange={(e) => setFilterAct(e.target.value)}
+                  className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                >
+                  <option value="tots">Acte: Tots</option>
+                  {acts.map((a) => (
+                    <option key={a.id} value={a.name}>{a.name}</option>
+                  ))}
+                </select>
 
-              <select
-                value={filterTipus}
-                onChange={(e) => setFilterTipus(e.target.value)}
-                className={`px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-              >
-                <option value="tots">Tots els tipus (Ingressos i Despeses)</option>
-                <option value="ingres">Només Ingressos (+)</option>
-                <option value="despesa">Només Despeses (-)</option>
-              </select>
+                <select
+                  value={filterEvent}
+                  onChange={(e) => setFilterEvent(e.target.value)}
+                  className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                >
+                  <option value="tots">Esdeveniment: Tots</option>
+                  {eventsList.map((ev) => (
+                    <option key={ev} value={ev}>{ev}</option>
+                  ))}
+                </select>
 
-              <select
-                value={filterEstat}
-                onChange={(e) => setFilterEstat(e.target.value)}
-                className={`px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-              >
-                <option value="tots">Tots els estats</option>
-                <option value="pagat">Pagat / Liquidat</option>
-                <option value="pendent_retorn">Pendent retorn a membre</option>
-                <option value="pendent">Factura pendent de pagar</option>
-              </select>
-
-              <select
-                value={filterActe}
-                onChange={(e) => setFilterActe(e.target.value)}
-                className={`px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-              >
-                <option value="tots">Tots els actes i barres</option>
-                {actesSummary.map((a) => (
-                  <option key={a.acte} value={a.acte}>
-                    {a.acte}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Llista de moviments */}
-            <div className={`rounded-3xl border overflow-hidden ${theme.surface}`}>
-              <div className="divide-y divide-white/10">
-                {filteredMoviments.length === 0 ? (
-                  <div className="p-10 text-center">
-                    <p className="font-bold text-sm">Cap moviment coincideix amb els filtres</p>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={filterStatus}
+                    onChange={(e) => setFilterStatus(e.target.value)}
+                    className={`flex-1 px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                  >
+                    <option value="tots">Estat: Tots</option>
+                    <option value="pagat">Liquidats</option>
+                    <option value="pendent">Pendents pagar</option>
+                    <option value="retorn">Retorns membres</option>
+                  </select>
+                  {(searchQuery || filterType !== 'tots' || filterCategory !== 'totes' || filterAct !== 'tots' || filterEvent !== 'tots' || filterStatus !== 'tots') && (
                     <button
+                      type="button"
                       onClick={() => {
                         setSearchQuery('');
-                        setFilterTipus('tots');
-                        setFilterEstat('tots');
-                        setFilterActe('tots');
+                        setFilterType('tots');
+                        setFilterCategory('totes');
+                        setFilterAct('tots');
+                        setFilterEvent('tots');
+                        setFilterStatus('tots');
                       }}
-                      className="mt-2 text-xs font-bold text-yellow-400 hover:underline"
+                      className="p-2 rounded-xl bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
+                      title="Netejar filtres"
                     >
-                      Netejar filtres
+                      <Filter className="w-3.5 h-3.5" />
                     </button>
-                  </div>
-                ) : (
-                  filteredMoviments.map((mov) => {
-                    const isIncome = mov.tipus === 'ingres';
-                    return (
-                      <div
-                        key={mov.id}
-                        className="p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.03] transition"
-                      >
-                        <div className="flex items-start gap-3.5 min-w-0">
-                          <div
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                              isIncome
-                                ? 'bg-emerald-500/15 text-emerald-400'
-                                : 'bg-rose-500/15 text-rose-400'
-                            }`}
-                          >
-                            {isIncome ? (
-                              <ArrowUpRight className="w-5 h-5" />
-                            ) : (
-                              <ArrowDownRight className="w-5 h-5" />
-                            )}
-                          </div>
+                  )}
+                </div>
+              </div>
 
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={`font-display font-bold text-sm ${theme.heading}`}>
-                                {mov.concepte}
-                              </span>
-                              {mov.estat === 'pendent_retorn' && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300">
-                                  Retornar a {mov.pagatPer}
-                                </span>
-                              )}
-                              {mov.estat === 'pendent' && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-rose-500/20 text-rose-300">
-                                  Pendent pagar
-                                </span>
-                              )}
-                              {mov.foto && (
-                                <button
-                                  onClick={() => setPreviewPhoto(mov.foto)}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-500/20 text-sky-300 hover:bg-sky-500/30"
-                                >
-                                  <ImageIcon className="w-3 h-3" />
-                                  <span>Veure tiquet</span>
-                                </button>
-                              )}
-                            </div>
-
-                            <div className={`text-xs flex flex-wrap items-center gap-x-2 gap-y-1 ${theme.muted}`}>
-                              <span>{formatDateCAT(mov.data)}</span>
-                              <span>·</span>
-                              <span className="font-semibold text-yellow-400/90">{mov.acte}</span>
-                              <span>·</span>
-                              <span>{mov.categoria}</span>
-                              {mov.notes && (
-                                <>
-                                  <span>·</span>
-                                  <span className="italic">{mov.notes}</span>
-                                </>
-                              )}
-                            </div>
+              {/* Taula de Moviments (Escriptori) + Targetes apilades (Mòbil) */}
+              <div className={`rounded-2xl border overflow-hidden ${theme.card}`}>
+                {/* Vista Targetes per a Mòbil */}
+                <div className={`md:hidden divide-y ${darkMode ? 'divide-white/10' : 'divide-[#dce6d7]'}`}>
+                  {filteredMovementsList.map((m) => (
+                    <div key={m.id} className="p-4 space-y-2.5 text-xs">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className={`text-[11px] font-semibold num-tabular ${theme.muted}`}>
+                            {formatDateShort(m.date)} · {m.act}
                           </div>
+                          <div className="font-bold text-sm mt-0.5 leading-snug">{m.concept}</div>
                         </div>
-
-                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pl-13 sm:pl-0">
-                          <div
-                            className={`font-display font-black text-base num-tabular ${
-                              isIncome ? 'text-emerald-400' : 'text-rose-400'
-                            }`}
-                          >
-                            {isIncome ? '+' : '-'}
-                            {formatEuro(mov.import)}
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            {mov.estat !== 'pagat' && (
-                              <button
-                                onClick={() => markAsSettled(mov)}
-                                title="Marcar com a liquidat"
-                                className="p-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 transition"
-                              >
-                                <Check className="w-4 h-4" />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => openEditMovementModal(mov)}
-                              title="Editar moviment"
-                              className="p-2 rounded-xl hover:bg-white/10 text-white/70 hover:text-white transition"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => deleteMovementFromStore(mov.id)}
-                              title="Eliminar moviment"
-                              className="p-2 rounded-xl hover:bg-rose-500/20 text-white/60 hover:text-rose-300 transition"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                        <div
+                          className={`font-display font-black text-base num-tabular shrink-0 ${
+                            m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                          }`}
+                        >
+                          {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
                         </div>
                       </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ================================================================
-            VISTA 4: ACTES I BARRES (DESGLOSSAMENT PER ESDEVENIMENT)
-           ================================================================ */}
-        {activeTab === 'actes' && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className={`font-display text-2xl sm:text-3xl font-black ${theme.heading}`}>
-                  Actes, Correfocs i Barres
-                </h1>
-                <p className={`text-xs ${theme.muted}`}>
-                  Compte de resultats individualitzat per cada activitat de la colla ({selectedExercici})
-                </p>
-              </div>
-              <button
-                onClick={() => openNewMovementModal()}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-yellow-400 text-[#14200f] text-xs font-bold"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Afegir partida a un acte</span>
-              </button>
-            </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${theme.pill}`}>
+                            {m.category}
+                          </span>
+                          {m.esdeveniment && m.esdeveniment !== 'Sense esdeveniment específic' && (
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${darkMode ? 'bg-yellow-400/15 text-yellow-400' : 'bg-amber-500/15 text-amber-800'}`}>
+                              {m.esdeveniment}
+                            </span>
+                          )}
+                          <span className={`text-[11px] ${theme.muted}`}>{m.paymentMethod}</span>
+                          {m.pendingReturn ? (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-bold">
+                              Retornar a {m.member}
+                            </span>
+                          ) : m.status === 'pendent' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-bold">
+                              Pendent pagar
+                            </span>
+                          ) : null}
+                        </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {actesSummary.map((act) => (
-                <div key={act.acte} className={`rounded-3xl border p-5 space-y-4 ${theme.surface}`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-yellow-400">
-                        {act.count} MOVIMENTS · ÚLTIM: {formatDateCAT(act.ultimaData)}
-                      </span>
-                      <h3 className={`font-display font-black text-xl mt-0.5 ${theme.heading}`}>
-                        {act.acte}
-                      </h3>
-                    </div>
-                    <div
-                      className={`px-3 py-1.5 rounded-xl font-display font-black text-sm num-tabular ${
-                        act.balanc >= 0
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-                          : 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
-                      }`}
-                    >
-                      {act.balanc >= 0 ? '+' : ''}
-                      {formatEuro(act.balanc)}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className={`rounded-xl border p-3 ${theme.surfaceSubtle}`}>
-                      <div className={`text-[11px] ${theme.muted}`}>Ingressos</div>
-                      <div className="font-display font-extrabold text-sm text-emerald-400 num-tabular mt-0.5">
-                        {formatEuro(act.ingressos)}
+                        <div className="inline-flex items-center gap-1.5">
+                          {m.receiptImage && (
+                            <button
+                              onClick={() => setPreviewReceipt(m)}
+                              className="p-2 rounded-lg bg-sky-500/15 text-sky-400 cursor-pointer"
+                              title="Veure foto del tiquet"
+                            >
+                              <Image className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            onClick={() => openEditMovementModal(m)}
+                            className={`p-2 rounded-lg border cursor-pointer ${theme.pill}`}
+                            title="Editar moviment"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteMovement(m.id)}
+                            className="p-2 rounded-lg bg-rose-500/15 text-rose-400 cursor-pointer"
+                            title="Eliminar moviment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                    <div className={`rounded-xl border p-3 ${theme.surfaceSubtle}`}>
-                      <div className={`text-[11px] ${theme.muted}`}>Despeses</div>
-                      <div className="font-display font-extrabold text-sm text-rose-400 num-tabular mt-0.5">
-                        {formatEuro(act.despeses)}
-                      </div>
-                    </div>
-                    <div className={`rounded-xl border p-3 ${theme.surfaceSubtle}`}>
-                      <div className={`text-[11px] ${theme.muted}`}>Pendent</div>
-                      <div className="font-display font-extrabold text-sm text-amber-400 num-tabular mt-0.5">
-                        {formatEuro(act.pendents)}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
-                    <button
-                      onClick={() => {
-                        setFilterActe(act.acte);
-                        setActiveTab('moviments');
-                      }}
-                      className="text-xs font-bold text-yellow-400 hover:underline"
-                    >
-                      Inspeccionar moviments →
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => openNewMovementModal({ acte: act.acte })}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/15 transition"
-                      >
-                        + Apunt
-                      </button>
-                      <button
-                        onClick={() => openWhatsAppMessage(buildActeWhatsAppText(act))}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-[#0c1409] transition"
-                      >
-                        <Share2 className="w-3.5 h-3.5" />
-                        <span>Compartir WhatsApp</span>
-                      </button>
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
 
-        {/* ================================================================
-            VISTA 5: INFORMES, ACTA DE TRESORERIA PDF I CÒPIES JSON
-           ================================================================ */}
-        {activeTab === 'informes' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-              <div>
-                <h1 className={`font-display text-2xl sm:text-3xl font-black ${theme.heading}`}>
-                  Informes, Acta PDF i Còpies de Seguretat
-                </h1>
-                <p className={`text-xs ${theme.muted}`}>
-                  Genera l’acta oficial per a assemblees de junta o exporta una còpia íntegra (.json)
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-yellow-400 text-[#14200f] text-xs font-bold"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Imprimir / Desar Acta PDF</span>
-                </button>
-                <button
-                  onClick={handleExportJson}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold"
-                >
-                  <Download className="w-4 h-4 text-emerald-400" />
-                  <span>Exportar còpia integral (.json)</span>
-                </button>
-                <label className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-bold cursor-pointer">
-                  <Upload className="w-4 h-4 text-sky-400" />
-                  <span>Restaurar còpia (.json)</span>
-                  <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
-                </label>
-              </div>
-            </div>
-
-            {/* Full d'Acta Oficial Imprimible */}
-            <div className={`rounded-3xl border p-6 sm:p-8 space-y-6 ${theme.surface}`}>
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-yellow-400 text-[#14200f] flex items-center justify-center">
-                    <Flame className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <h2 className={`font-display text-2xl font-black ${theme.heading}`}>
-                      ACTA DE TRESORERIA · EL TRESOR DEL DRAC
-                    </h2>
-                    <p className={`text-xs ${theme.muted}`}>
-                      Exercici: {selectedExercici} · Data d’emissió: {formatDateCAT(new Date().toISOString().slice(0, 10))}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className={`text-xs ${theme.muted}`}>Saldo Net Verificat</div>
-                  <div className="font-display text-2xl font-black text-yellow-400 num-tabular">
-                    {formatEuro(metrics.saldoNet)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className={`rounded-2xl border p-4 ${theme.surfaceSubtle}`}>
-                  <div className={`text-xs ${theme.muted}`}>Total Ingressos</div>
-                  <div className="font-display text-xl font-black text-emerald-400 num-tabular mt-1">
-                    {formatEuro(metrics.ingressos)}
-                  </div>
-                </div>
-                <div className={`rounded-2xl border p-4 ${theme.surfaceSubtle}`}>
-                  <div className={`text-xs ${theme.muted}`}>Total Despeses</div>
-                  <div className="font-display text-xl font-black text-rose-400 num-tabular mt-1">
-                    {formatEuro(metrics.despeses)}
-                  </div>
-                </div>
-                <div className={`rounded-2xl border p-4 ${theme.surfaceSubtle}`}>
-                  <div className={`text-xs ${theme.muted}`}>Partides Pendents</div>
-                  <div className="font-display text-xl font-black text-amber-400 num-tabular mt-1">
-                    {formatEuro(metrics.retornsPendents + metrics.facturesPendents)}
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className={`font-display font-bold text-base mb-3 ${theme.heading}`}>
-                  Resum Econòmic per Acte ({selectedExercici})
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
+                {/* Vista Taula per a Escriptori */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-white/15 text-yellow-400 uppercase">
-                        <th className="py-2.5 pr-4">Acte / Partida</th>
-                        <th className="py-2.5 px-3 text-right">Ingressos</th>
-                        <th className="py-2.5 px-3 text-right">Despeses</th>
-                        <th className="py-2.5 pl-3 text-right">Balanç Net</th>
+                      <tr className={`border-b text-[11px] uppercase tracking-wider font-extrabold ${darkMode ? 'border-[#22381c] bg-[#0e190b] text-white/60' : 'border-[#dce6d7] bg-[#f8faf7] text-[#14200f]/60'}`}>
+                        <th className="py-3.5 px-4">Data</th>
+                        <th className="py-3.5 px-4">Concepte i Notes</th>
+                        <th className="py-3.5 px-4">Acte / Esdeveniment</th>
+                        <th className="py-3.5 px-4">Estat</th>
+                        <th className="py-3.5 px-4 text-right">Import</th>
+                        <th className="py-3.5 px-4 text-right">Accions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/10">
-                      {actesSummary.map((act) => (
-                        <tr key={act.acte}>
-                          <td className="py-2.5 pr-4 font-semibold">{act.acte}</td>
-                          <td className="py-2.5 px-3 text-right text-emerald-400 num-tabular">
-                            {formatEuro(act.ingressos)}
+                    <tbody className={`divide-y text-xs ${darkMode ? 'divide-white/5' : 'divide-[#e6efe3]'}`}>
+                      {filteredMovementsList.map((m) => (
+                        <tr key={m.id} className={darkMode ? 'hover:bg-white/[0.02]' : 'hover:bg-black/[0.02]'}>
+                          <td className="py-3.5 px-4 whitespace-nowrap font-medium num-tabular">
+                            {formatDateShort(m.date)}
                           </td>
-                          <td className="py-2.5 px-3 text-right text-rose-400 num-tabular">
-                            {formatEuro(act.despeses)}
+                          <td className="py-3.5 px-4">
+                            <div className="font-bold text-sm">{m.concept}</div>
+                            <div className={`text-[11px] ${theme.muted}`}>
+                              {m.paymentMethod} · {m.member}
+                              {m.notes ? ` — ${m.notes}` : ''}
+                            </div>
                           </td>
-                          <td className="py-2.5 pl-3 text-right font-bold num-tabular">
-                            {formatEuro(act.balanc)}
+                          <td className="py-3.5 px-4">
+                            <div className="font-semibold">{m.act}</div>
+                            <div className="flex flex-wrap items-center gap-1 mt-1">
+                              <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${theme.pill}`}>
+                                {m.category}
+                              </span>
+                              {m.esdeveniment && m.esdeveniment !== 'Sense esdeveniment específic' && (
+                                <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${darkMode ? 'bg-yellow-400/15 text-yellow-400' : 'bg-amber-500/15 text-amber-800'}`}>
+                                  {m.esdeveniment}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {m.pendingReturn ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-400 text-[11px] font-bold">
+                                <RefreshCw className="w-3 h-3" />
+                                Retornar a {m.member}
+                              </span>
+                            ) : m.status === 'pendent' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/35 text-rose-400 text-[11px] font-bold">
+                                <Clock className="w-3 h-3" />
+                                Pendent pagar
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-[11px] font-bold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Liquidat
+                              </span>
+                            )}
+                          </td>
+                          <td className={`py-3.5 px-4 text-right whitespace-nowrap font-display font-black text-sm num-tabular ${m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
+                          </td>
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              {m.receiptImage && (
+                                <button
+                                  onClick={() => setPreviewReceipt(m)}
+                                  className="p-1.5 rounded-lg bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 transition cursor-pointer"
+                                  title="Veure foto del tiquet"
+                                >
+                                  <Image className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => openEditMovementModal(m)}
+                                className={`p-1.5 rounded-lg border transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                                title="Editar moviment"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteMovement(m.id)}
+                                className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 transition cursor-pointer"
+                                title="Eliminar moviment"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+
+                {filteredMovementsList.length === 0 && (
+                  <div className={`p-8 text-center text-xs ${theme.muted}`}>
+                    Cap moviment coincideix amb els filtres seleccionats.
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-        )}
-      </main>
+          )}
 
-      {/* BARRA DE NAVEGACIÓ INFERIOR MÒBIL */}
-      <nav
-        className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-xl px-2 py-1.5 flex items-center justify-around no-print ${
-          darkMode ? 'bg-[#0c1409]/95 border-white/15' : 'bg-white/95 border-slate-200'
-        }`}
-      >
-        <button
-          onClick={() => setActiveTab('portada')}
-          className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-bold ${
-            activeTab === 'portada' ? 'text-yellow-400' : theme.muted
-          }`}
-        >
-          <Flame className="w-5 h-5" />
-          <span>Portada</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('control')}
-          className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-bold ${
-            activeTab === 'control' ? 'text-yellow-400' : theme.muted
-          }`}
-        >
-          <LayoutDashboard className="w-5 h-5" />
-          <span>Control</span>
-        </button>
-
-        <button
-          onClick={() => openNewMovementModal()}
-          className="-mt-6 w-13 h-13 rounded-2xl bg-yellow-400 text-[#14200f] flex items-center justify-center shadow-xl shadow-yellow-500/30 border-4 border-[#0c1409]"
-          aria-label="Nou moviment"
-        >
-          <Plus className="w-6 h-6" />
-        </button>
-
-        <button
-          onClick={() => setActiveTab('moviments')}
-          className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-bold ${
-            activeTab === 'moviments' ? 'text-yellow-400' : theme.muted
-          }`}
-        >
-          <Receipt className="w-5 h-5" />
-          <span>Moviments</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('actes')}
-          className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[11px] font-bold ${
-            activeTab === 'actes' ? 'text-yellow-400' : theme.muted
-          }`}
-        >
-          <FolderKanban className="w-5 h-5" />
-          <span>Actes</span>
-        </button>
-      </nav>
-
-      {/* ====================================================================
-          MODAL: NOU / EDITAR MOVIMENT (AMB COMPRESSIÓ DE FOTOS)
-         ==================================================================== */}
-      {isFormOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className={`w-full max-w-lg rounded-3xl border p-6 space-y-4 my-auto ${theme.surface}`}>
-            <div className="flex items-center justify-between">
-              <h3 className={`font-display font-black text-xl ${theme.heading}`}>
-                {editingMovement ? 'Editar Moviment' : 'Nou Moviment de Tresoreria'}
-              </h3>
-              <button
-                onClick={() => setIsFormOpen(false)}
-                className="p-2 rounded-xl hover:bg-white/10"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleFormSubmit} className="space-y-3.5">
-              {/* Selector Ingrés / Despesa */}
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-black/30 border border-white/10">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFormState((s) => ({
-                      ...s,
-                      tipus: 'ingres',
-                      categoria: CATEGORIES_INGRES[0],
-                      estat: 'pagat'
-                    }))
-                  }
-                  className={`py-2 rounded-xl text-xs font-extrabold transition ${
-                    formState.tipus === 'ingres'
-                      ? 'bg-emerald-400 text-[#0c1409]'
-                      : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  + Ingrés (Entrada)
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFormState((s) => ({
-                      ...s,
-                      tipus: 'despesa',
-                      categoria: CATEGORIES_DESPESA[0]
-                    }))
-                  }
-                  className={`py-2 rounded-xl text-xs font-extrabold transition ${
-                    formState.tipus === 'despesa'
-                      ? 'bg-rose-400 text-[#0c1409]'
-                      : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  - Despesa (Sortida)
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+          {/* ================================================================ */}
+          {/* VISTA 4: ACTES I BARRES (AMB BARRA DE PRESSUPOST I EDICIÓ)       */}
+          {/* ================================================================ */}
+          {activeTab === 'actes' && (
+            <div key="actes" className="space-y-5 animate-view-enter">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">Data</label>
-                  <input
-                    type="date"
-                    required
-                    value={formState.data}
-                    onChange={(e) => setFormState({ ...formState, data: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                  />
+                  <h1 className="font-display text-2xl sm:text-3xl font-black">Gestió d’Actes i Barres</h1>
+                  <p className={`text-xs sm:text-sm ${theme.muted}`}>
+                    Control de pressupost, tancament de barres i balanç de cada projecte
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                    Import (€)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    placeholder="0.00"
-                    value={formState.import}
-                    onChange={(e) => setFormState({ ...formState, import: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-xl text-xs border outline-none font-bold ${theme.input}`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">Concepte</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: Pirotècnia Correfoc, Barra Dissabte..."
-                  value={formState.concepte}
-                  onChange={(e) => setFormState({ ...formState, concepte: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">Categoria</label>
-                  <select
-                    value={formState.categoria}
-                    onChange={(e) => setFormState({ ...formState, categoria: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-emerald-400`}
                   >
-                    {(formState.tipus === 'ingres' ? CATEGORIES_INGRES : CATEGORIES_DESPESA).map(
-                      (cat) => (
-                        <option key={cat} value={cat} className="bg-[#14200f] text-white">
-                          {cat}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                    Acte / Barra
-                  </label>
-                  <input
-                    type="text"
-                    list="actes-suggestions"
-                    value={formState.acte}
-                    onChange={(e) => setFormState({ ...formState, acte: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                  />
-                  <datalist id="actes-suggestions">
-                    {actesSummary.map((a) => (
-                      <option key={a.acte} value={a.acte} />
-                    ))}
-                  </datalist>
+                    <Calculator className="w-4 h-4 text-emerald-400" />
+                    <span>Arqueig Barra</span>
+                  </button>
+                  <button
+                    onClick={openNewActModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nou acte</span>
+                  </button>
                 </div>
               </div>
 
-              {formState.tipus === 'despesa' && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                      Estat de pagament
-                    </label>
-                    <select
-                      value={formState.estat}
-                      onChange={(e) => setFormState({ ...formState, estat: e.target.value })}
-                      className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                    >
-                      <option value="pagat" className="bg-[#14200f] text-white">
-                        Pagat per caixa
-                      </option>
-                      <option value="pendent_retorn" className="bg-[#14200f] text-white">
-                        Avançat per membre (Retornar)
-                      </option>
-                      <option value="pendent" className="bg-[#14200f] text-white">
-                        Factura pendent de pagar
-                      </option>
-                    </select>
-                  </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {actsWithTotals.map((act) => {
+                  const waText = [
+                    `🔥 *BALANÇ D'ACTE: ${act.name.toUpperCase()}*`,
+                    `📅 Data: ${formatDateShort(act.date)} (${act.status})`,
+                    `📈 Ingressos: *${formatEUR(act.ingressos)}*`,
+                    `📉 Despeses: *${formatEUR(act.despeses)}*${act.budget > 0 ? ` (Pressupost: ${formatEUR(act.budget)})` : ''}`,
+                    `💰 Resultat net: *${act.balanc >= 0 ? '+' : ''}${formatEUR(act.balanc)}* (${act.movements.length} moviments)`
+                  ].join('\n');
 
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                      {formState.estat === 'pendent_retorn' ? 'Membre a retornar' : 'Pagat per'}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Adán, Tresoreria..."
-                      value={formState.pagatPer}
-                      onChange={(e) => setFormState({ ...formState, pagatPer: e.target.value })}
-                      className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
-                    />
-                  </div>
+                  const progressColor =
+                    act.budgetPercent > 100
+                      ? 'bg-rose-500'
+                      : act.budgetPercent >= 75
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400';
+
+                  return (
+                    <div key={act.id} className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition duration-200 ${theme.card} ${theme.cardHover}`}>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${darkMode ? 'bg-yellow-400/15 text-yellow-400' : 'bg-amber-500/15 text-amber-800'}`}>
+                              {formatDateShort(act.date)}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                act.status === 'Actiu'
+                                  ? darkMode
+                                    ? 'bg-emerald-500/15 text-emerald-400'
+                                    : 'bg-emerald-500/15 text-emerald-700'
+                                  : darkMode
+                                  ? 'bg-white/10 text-white/60'
+                                  : 'bg-[#14200f]/10 text-[#14200f]/65'
+                              }`}
+                            >
+                              {act.status}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className={`font-display font-black text-base num-tabular ${act.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {act.balanc >= 0 ? '+' : ''}{formatEUR(act.balanc)}
+                            </span>
+                            <button
+                              onClick={() => openEditActModal(act)}
+                              className={`p-1.5 rounded-lg border transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                              title="Editar acte i pressupost"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <h3 className="font-display font-black text-lg">{act.name}</h3>
+                        <p className={`text-xs mt-1 ${theme.muted}`}>{act.description}</p>
+
+                        {/* Barra de control de pressupost */}
+                        {act.budget > 0 && (
+                          <div className="mt-3 space-y-1">
+                            <div className="flex items-center justify-between text-[11px] font-bold">
+                              <span className={theme.muted}>
+                                Execució pressupost despesa: {formatEUR(act.despeses)} / {formatEUR(act.budget)}
+                              </span>
+                              <span className={`num-tabular ${act.budgetPercent > 100 ? 'text-rose-400' : theme.accentText}`}>
+                                {act.budgetPercent}%
+                              </span>
+                            </div>
+                            <div className={`w-full h-2 rounded-full overflow-hidden ${darkMode ? 'bg-black/30' : 'bg-[#14200f]/10'}`}>
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${progressColor}`}
+                                style={{ width: `${Math.min(act.budgetPercent, 100)}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-3">
+                        <div className={`grid grid-cols-3 gap-2 pt-3 border-t text-xs ${theme.divider}`}>
+                          <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
+                            <div className={theme.muted}>Ingressos</div>
+                            <div className="font-bold text-emerald-400 num-tabular mt-0.5">{formatEUR(act.ingressos)}</div>
+                          </div>
+                          <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
+                            <div className={theme.muted}>Despeses</div>
+                            <div className="font-bold text-rose-400 num-tabular mt-0.5">{formatEUR(act.despeses)}</div>
+                          </div>
+                          <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
+                            <div className={theme.muted}>Moviments</div>
+                            <div className="font-bold num-tabular mt-0.5">{act.movements.length}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setSearchQuery('');
+                              setFilterType('tots');
+                              setFilterCategory('totes');
+                              setFilterEvent('tots');
+                              setFilterStatus('tots');
+                              setFilterAct(act.name);
+                              setActiveTab('moviments');
+                            }}
+                            className={`flex-1 py-2 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                          >
+                            Veure moviments
+                          </button>
+                          <button
+                            onClick={() => openNewMovementModal({ act: act.name })}
+                            className={`py-2 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${darkMode ? 'bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-400' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-800'}`}
+                          >
+                            + Apunt
+                          </button>
+                          <button
+                            onClick={() => openWhatsAppWithText(waText)}
+                            className="py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer"
+                            title="Enviar balanç de l'acte per WhatsApp"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* VISTA 5: PENDENTS I RETORNS                                      */}
+          {/* ================================================================ */}
+          {activeTab === 'pendents' && (
+            <div key="pendents" className="space-y-6 animate-view-enter">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-black">Liquidació de Pendents i Retorns</h1>
+                  <p className={`text-xs sm:text-sm ${theme.muted}`}>
+                    Control de despeses avançades per membres de la colla i factures pendents de transferència
+                  </p>
                 </div>
-              )}
+                <button
+                  onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Enviar llista de pendents per WhatsApp</span>
+                </button>
+              </div>
 
-              {/* Foto del Tiquet amb compressió automàtica */}
-              <div>
-                <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                  Justificant / Foto Tiquet (Compressió automàtica per al núvol)
-                </label>
-                <div className="flex items-center gap-3">
-                  <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-dashed border-yellow-400/50 bg-yellow-400/10 text-yellow-300 text-xs font-bold cursor-pointer hover:bg-yellow-400/20 transition">
-                    <Camera className="w-4 h-4" />
-                    <span>{formState.foto ? 'Canviar foto tiquet' : 'Adjuntar / Fer foto'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      onChange={handlePhotoUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  {formState.foto && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className={`rounded-2xl border p-5 space-y-4 ${theme.card}`}>
+                  <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <img
-                        src={formState.foto}
-                        alt="Previsualització tiquet"
-                        className="w-10 h-10 rounded-lg object-cover border border-white/20"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setFormState({ ...formState, foto: '' })}
-                        className="text-xs text-rose-400 hover:underline"
-                      >
-                        Treure
-                      </button>
+                      <HandCoins className="w-5 h-5 text-amber-400" />
+                      <h3 className="font-display font-extrabold text-base">Retorns pendents a membres</h3>
+                    </div>
+                    <span className="font-display font-black text-amber-400 num-tabular">
+                      {formatEUR(stats.retornsPendentsTotal)}
+                    </span>
+                  </div>
+                  {stats.retornsList.length === 0 ? (
+                    <p className={`text-xs ${theme.muted}`}>Cap import pendent de retornar a membres.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {stats.retornsList.map((item) => (
+                        <div key={item.id} className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${theme.subCard}`}>
+                          <div>
+                            <div className="text-[10px] font-extrabold uppercase text-amber-400">Retornar a {item.member}</div>
+                            <div className="font-bold text-sm">{item.concept}</div>
+                            <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
+                          </div>
+                          <div className="text-right space-y-1.5">
+                            <div className="font-display font-black text-base text-amber-400 num-tabular">{formatEUR(item.amount)}</div>
+                            <button
+                              onClick={() => handleMarkReturned(item)}
+                              className="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#14200f] font-extrabold text-xs cursor-pointer"
+                            >
+                              Marcar retornat
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className={`rounded-2xl border p-5 space-y-4 ${theme.card}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5 text-rose-400" />
+                      <h3 className="font-display font-extrabold text-base">Factures pendents de pagar</h3>
+                    </div>
+                    <span className="font-display font-black text-rose-400 num-tabular">
+                      {formatEUR(stats.facturesPendentsTotal)}
+                    </span>
+                  </div>
+                  {stats.facturesList.length === 0 ? (
+                    <p className={`text-xs ${theme.muted}`}>Totes les factures de proveïdors estan pagades.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {stats.facturesList.map((item) => (
+                        <div key={item.id} className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${theme.subCard}`}>
+                          <div>
+                            <div className="text-[10px] font-extrabold uppercase text-rose-400">{item.category}</div>
+                            <div className="font-bold text-sm">{item.concept}</div>
+                            <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
+                          </div>
+                          <div className="text-right space-y-1.5">
+                            <div className="font-display font-black text-base text-rose-400 num-tabular">{formatEUR(item.amount)}</div>
+                            <button
+                              onClick={() => handleMarkPaid(item)}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-400 text-[#091107] font-extrabold text-xs cursor-pointer"
+                            >
+                              Marcar pagat
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* VISTA 6: INFORMES, CÒPIES DE SEGURETAT I ACTA PDF                */}
+          {/* ================================================================ */}
+          {activeTab === 'informes' && (
+            <div key="informes" className="space-y-6 animate-view-enter">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-black">Informes, Còpies i Acta de Tresoreria</h1>
+                  <p className={`text-xs sm:text-sm ${theme.muted}`}>
+                    Genera l’acta oficial per a l’Assemblea, exporta còpies de seguretat i gestiona el núvol
+                  </p>
+                </div>
+                <button
+                  onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer no-print"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Enviar resum per WhatsApp</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 no-print">
+                <div className={`rounded-2xl border p-5 space-y-3 ${theme.card}`}>
+                  <div className="w-10 h-10 rounded-xl bg-yellow-400/15 text-yellow-400 flex items-center justify-center">
+                    <Printer className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display font-extrabold text-base">Acta Econòmica PDF</h3>
+                  <p className={`text-xs leading-relaxed ${theme.muted}`}>
+                    Imprimeix o desa en PDF l’estat de comptes oficial amb el balanç per actes i pendents per presentar a la Junta.
+                  </p>
+                  <button
+                    onClick={() => window.print()}
+                    className="w-full py-2.5 px-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
+                  >
+                    Imprimir / Desar Acta PDF
+                  </button>
+                </div>
+
+                <div className={`rounded-2xl border p-5 space-y-3 ${theme.card}`}>
+                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+                    <Download className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display font-extrabold text-base">Còpia Integral (.json)</h3>
+                  <p className={`text-xs leading-relaxed ${theme.muted}`}>
+                    Descarrega una còpia de seguretat completa de tots els moviments i tiquets o restaura una còpia prèvia.
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleExportJSON}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer"
+                    >
+                      Exportar .json
+                    </button>
+                    <label className={`flex-1 py-2.5 px-3 rounded-xl border text-center font-bold text-xs cursor-pointer transition ${theme.pill}`}>
+                      Restaurar .json
+                      <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+
+                <div className={`rounded-2xl border p-5 space-y-3 ${theme.card}`}>
+                  <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center">
+                    <Cloud className="w-5 h-5" />
+                  </div>
+                  <h3 className="font-display font-extrabold text-base">Sincronització al Núvol</h3>
+                  <p className={`text-xs leading-relaxed ${theme.muted}`}>
+                    Estat actual:{' '}
+                    <strong className={fbStatus === 'synced' ? 'text-emerald-400' : 'text-amber-400'}>
+                      {fbStatus === 'synced' ? 'Connectat i sincronitzat en temps real' : 'Mode local (configura Firebase)'}
+                    </strong>
+                  </p>
+                  <button
+                    onClick={() => setShowCloudModal(true)}
+                    className={`w-full py-2.5 px-4 rounded-xl border font-bold text-xs transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                  >
+                    Configurar / Revisar Núvol
+                  </button>
+                </div>
+              </div>
+
+              {/* Vista prèvia imprimible de l'Acta */}
+              <div className={`rounded-2xl border p-6 space-y-5 ${theme.card}`}>
+                <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-4 ${theme.divider}`}>
+                  <div>
+                    <h2 className="font-display font-black text-xl">Resum Comptable Oficial — El Tresor del Drac</h2>
+                    <p className={`text-xs ${theme.muted}`}>
+                      Exercici: {selectedYear} · Emès el {new Date().toLocaleDateString('ca-ES')}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <div className={`text-xs ${theme.muted}`}>Saldo Net en Caixa ({formatEUR(stats.efectiu)} efectiu · {formatEUR(stats.banc)} banc)</div>
+                    <div className={`font-display font-black text-2xl num-tabular ${theme.accentText}`}>
+                      {formatEUR(stats.saldo)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                  <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                    <div className={theme.muted}>Total Ingressos</div>
+                    <div className="font-black text-base text-emerald-400 num-tabular mt-0.5">{formatEUR(stats.ingressos)}</div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                    <div className={theme.muted}>Total Despeses</div>
+                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatEUR(stats.despeses)}</div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                    <div className={theme.muted}>Retorns Pendents</div>
+                    <div className="font-black text-base text-amber-400 num-tabular mt-0.5">{formatEUR(stats.retornsPendentsTotal)}</div>
+                  </div>
+                  <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                    <div className={theme.muted}>Factures Per Pagar</div>
+                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatEUR(stats.facturesPendentsTotal)}</div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="font-display font-bold text-sm">Desglossament per Actes i Partides</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className={`border-b opacity-70 ${theme.divider}`}>
+                          <th className="py-2 pr-4">Acte / Partida</th>
+                          <th className="py-2 px-3 text-right">Ingressos</th>
+                          <th className="py-2 px-3 text-right">Despeses</th>
+                          <th className="py-2 pl-3 text-right">Balanç Net</th>
+                        </tr>
+                      </thead>
+                      <tbody className={`divide-y ${darkMode ? 'divide-white/5' : 'divide-[#e6efe3]'}`}>
+                        {actsWithTotals.map((a) => (
+                          <tr key={a.id}>
+                            <td className="py-2 pr-4 font-semibold">{a.name}</td>
+                            <td className="py-2 px-3 text-right text-emerald-400 num-tabular">{formatEUR(a.ingressos)}</td>
+                            <td className="py-2 px-3 text-right text-rose-400 num-tabular">{formatEUR(a.despeses)}</td>
+                            <td className={`py-2 pl-3 text-right font-bold num-tabular ${a.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {a.balanc >= 0 ? '+' : ''}{formatEUR(a.balanc)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* ==================================================================== */}
+      {/* BARRA DE NAVEGACIÓ INFERIOR PER A MÒBIL                             */}
+      {/* ==================================================================== */}
+      <nav className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md no-print ${theme.header}`}>
+        <div className="grid grid-cols-6 items-center py-2 px-1">
+          <button
+            onClick={() => setActiveTab('portada')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'portada' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <Compass className="w-4 h-4" />
+            <span>Portada</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('control')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'control' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <LayoutDashboard className="w-4 h-4" />
+            <span>Control</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('moviments')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'moviments' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <Receipt className="w-4 h-4" />
+            <span>Apunts</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('actes')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'actes' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <FolderKanban className="w-4 h-4" />
+            <span>Actes</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('pendents')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'pendents' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <Zap className="w-4 h-4" />
+            <span>Pendents</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('informes')}
+            className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'informes' ? 'text-yellow-400' : theme.muted}`}
+          >
+            <FileText className="w-4 h-4" />
+            <span>Acta PDF</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ==================================================================== */}
+      {/* MODAL SPOTLIGHT FLOTANT (⌘K)                                         */}
+      {/* ==================================================================== */}
+      {showSpotlightModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start justify-center p-4 pt-16 sm:pt-24"
+          onClick={() => setShowSpotlightModal(false)}
+        >
+          <div
+            className={`w-full max-w-xl rounded-3xl border shadow-2xl overflow-hidden animate-view-enter ${theme.card}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className={`flex items-center gap-3 px-4 py-3.5 border-b ${theme.divider}`}>
+              <Command className="w-4 h-4 text-yellow-400 shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={spotlightQuery}
+                onChange={(e) => setSpotlightQuery(e.target.value)}
+                placeholder="Escriu per cercar moviments, actes o llançar accions..."
+                className="w-full bg-transparent text-sm outline-none"
+              />
+              <button
+                onClick={() => setShowSpotlightModal(false)}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-bold ${theme.pill}`}
+              >
+                ESC
+              </button>
+            </div>
+
+            <div className="max-h-[65vh] overflow-y-auto p-3 space-y-4 text-xs">
+              {spotlightResults.actions.length > 0 && (
+                <div className="space-y-1">
+                  <div className={`px-2 text-[10px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                    Accions Ràpides
+                  </div>
+                  {spotlightResults.actions.map((act) => (
+                    <button
+                      key={act.id}
+                      onClick={() => {
+                        setShowSpotlightModal(false);
+                        act.action();
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-yellow-400/15 hover:text-yellow-400 font-bold text-left transition cursor-pointer"
+                    >
+                      <span>{act.label}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] border ${theme.pill}`}>{act.badge}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {spotlightResults.acts.length > 0 && (
+                <div className="space-y-1">
+                  <div className={`px-2 text-[10px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                    Actes i Projectes
+                  </div>
+                  {spotlightResults.acts.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => {
+                        setShowSpotlightModal(false);
+                        setSearchQuery('');
+                        setFilterType('tots');
+                        setFilterCategory('totes');
+                        setFilterEvent('tots');
+                        setFilterStatus('tots');
+                        setFilterAct(a.name);
+                        setActiveTab('moviments');
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-bold">{a.name}</div>
+                        <div className={`text-[11px] ${theme.muted}`}>{formatDateShort(a.date)} · {a.movements.length} apunts</div>
+                      </div>
+                      <span className={`font-display font-black num-tabular ${a.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {a.balanc >= 0 ? '+' : ''}{formatEUR(a.balanc)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {spotlightResults.movs.length > 0 && (
+                <div className="space-y-1">
+                  <div className={`px-2 text-[10px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                    Moviments Comptables
+                  </div>
+                  {spotlightResults.movs.map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => {
+                        setShowSpotlightModal(false);
+                        setFilterType('tots');
+                        setFilterCategory('totes');
+                        setFilterAct('tots');
+                        setFilterEvent('tots');
+                        setFilterStatus('tots');
+                        setSearchQuery(m.concept);
+                        setActiveTab('moviments');
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition cursor-pointer"
+                    >
+                      <div className="min-w-0 pr-3">
+                        <div className="font-bold truncate">{m.concept}</div>
+                        <div className={`text-[11px] truncate ${theme.muted}`}>{formatDateShort(m.date)} · {m.act}</div>
+                      </div>
+                      <span className={`font-display font-black num-tabular shrink-0 ${m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: ARQUEIG I TANCAMENT RÀPID DE BARRA                            */}
+      {/* ==================================================================== */}
+      {showBarCloseModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl space-y-4 my-8 ${theme.card}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Coins className="w-5 h-5 text-yellow-400" />
+                <h3 className="font-display font-black text-lg">Arqueig i Tancament de Barra</h3>
+              </div>
+              <button onClick={() => setShowBarCloseModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmBarClose} className="space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Acte de la barra</label>
+                  <select
+                    value={barCloseForm.act}
+                    onChange={(e) => setBarCloseForm({ ...barCloseForm, act: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  >
+                    {acts.map((a) => (
+                      <option key={a.id} value={a.name}>{a.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Data tancament</label>
+                  <input
+                    type="date"
+                    value={barCloseForm.date}
+                    onChange={(e) => setBarCloseForm({ ...barCloseForm, date: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+              </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase mb-1 opacity-75">
-                  Observacions (opcional)
-                </label>
+                <label className="block font-bold mb-1">Torn / Concepte</label>
                 <input
                   type="text"
-                  placeholder="Detalls de factura, transferència, etc."
-                  value={formState.notes}
-                  onChange={(e) => setFormState({ ...formState, notes: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl text-xs border outline-none ${theme.input}`}
+                  value={barCloseForm.label}
+                  onChange={(e) => setBarCloseForm({ ...barCloseForm, label: e.target.value })}
+                  placeholder="Ex: Recaptació Barra Nit"
+                  className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/10">
+              <div className={`p-3.5 rounded-2xl border space-y-2.5 ${theme.subCard}`}>
+                <div className={`font-extrabold ${theme.accentText}`}>1. Recompte de Bitllets i Monedes (Efectiu)</div>
+                <div className="grid grid-cols-4 gap-2">
+                  <div>
+                    <label className={`block text-[10px] font-bold mb-1 ${theme.muted}`}>Bitllets 50 €</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={barCloseForm.b50}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, b50: e.target.value })}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-center font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[10px] font-bold mb-1 ${theme.muted}`}>Bitllets 20 €</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={barCloseForm.b20}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, b20: e.target.value })}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-center font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[10px] font-bold mb-1 ${theme.muted}`}>Bitllets 10 €</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={barCloseForm.b10}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, b10: e.target.value })}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-center font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className={`block text-[10px] font-bold mb-1 ${theme.muted}`}>Bitllets 5 €</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={barCloseForm.b5}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, b5: e.target.value })}
+                      className={`w-full px-2.5 py-1.5 rounded-lg border text-center font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block font-bold mb-1">Total Monedes (€)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={barCloseForm.coinsTotal}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, coinsTotal: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Total Datàfon / TPV (€)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={barCloseForm.tpvTotal}
+                      onChange={(e) => setBarCloseForm({ ...barCloseForm, tpvTotal: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <label className="font-bold">Fons de caixa inicial a descomptar (canvi):</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={barCloseForm.initialFloat}
+                  onChange={(e) => setBarCloseForm({ ...barCloseForm, initialFloat: e.target.value })}
+                  className={`w-32 px-3 py-2 rounded-xl border text-right font-bold outline-none ${theme.input}`}
+                />
+              </div>
+
+              <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span>Efectiu net (comptat {formatEUR(barCloseCalc.cashCounted)} - fons {formatEUR(barCloseCalc.initialFloat)}):</span>
+                  <strong className="num-tabular">{formatEUR(barCloseCalc.netCash)}</strong>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span>Cobraments Datàfon / TPV (directe a Compte Bancari):</span>
+                  <strong className="num-tabular">{formatEUR(barCloseCalc.tpv)}</strong>
+                </div>
+                <div className="flex justify-between text-sm font-black text-emerald-400 pt-1.5 border-t border-emerald-500/20">
+                  <span>INGRÉS NET TOTAL BARRA:</span>
+                  <span className="font-display text-lg num-tabular">{formatEUR(barCloseCalc.netProfit)}</span>
+                </div>
+                {barCloseCalc.netCash > 0 && barCloseCalc.tpv > 0 && (
+                  <div className="text-[11px] text-emerald-300/80 pt-1">
+                    Es registraran 2 apunts separats (Efectiu i Datàfon/TPV) perquè el marcador de caixa quadri al cèntim.
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold hover:bg-white/10"
+                  onClick={() =>
+                    openWhatsAppWithText(
+                      `🍻 *TANCAMENT BARRA: ${barCloseForm.act.toUpperCase()}*\n📅 Data: ${formatDateShort(barCloseForm.date)}\n💵 Efectiu comptat: ${formatEUR(barCloseCalc.cashCounted)}\n💳 Datàfon / TPV: ${formatEUR(barCloseCalc.tpv)}\n🔄 Fons inicial descomptat: -${formatEUR(barCloseCalc.initialFloat)}\n💰 *INGRÉS NET BARRA: ${formatEUR(barCloseCalc.netProfit)}*`
+                    )
+                  }
+                  className="px-3.5 py-2.5 rounded-xl bg-emerald-500/20 text-emerald-400 font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  Cancel·lar
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>WhatsApp</span>
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] text-xs font-extrabold shadow-lg"
+                  className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold cursor-pointer"
                 >
-                  {editingMovement ? 'Desar canvis' : 'Registrar moviment'}
+                  Registrar ingrés net
                 </button>
               </div>
             </form>
@@ -2452,212 +3585,555 @@ export default function AccountingApp() {
         </div>
       )}
 
-      {/* ====================================================================
-          MODAL: ESCÀNER OCR INTEL·LIGENT
-         ==================================================================== */}
-      {isOcrOpen && (
+      {/* ==================================================================== */}
+      {/* MODAL: NOU EXERCICI ANUAL (+)                                        */}
+      {/* ==================================================================== */}
+      {showYearModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-3xl border p-6 space-y-4 ${theme.surface}`}>
+          <div className={`w-full max-w-xs rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ScanLine className="w-5 h-5 text-yellow-400" />
-                <h3 className={`font-display font-black text-lg ${theme.heading}`}>
-                  Escàner OCR de Tiquets
-                </h3>
-              </div>
-              <button onClick={() => setIsOcrOpen(false)} className="p-1.5 rounded-xl hover:bg-white/10">
-                <X className="w-5 h-5" />
+              <h3 className="font-display font-black text-base">Nou Exercici Anual</h3>
+              <button onClick={() => setShowYearModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <p className={`text-xs ${theme.muted}`}>
-              Enganxa el text copiat d’una factura, tiquet digital o rebut i detectarem automàticament l’import, la data i el proveïdor.
-            </p>
-            <textarea
-              rows={5}
-              value={ocrRawText}
-              onChange={(e) => setOcrRawText(e.target.value)}
-              placeholder="Ex: PIROTÈCNIA IGUAL S.A. - Data 07/11/2026 - TOTAL FACTURA: 245,80 €"
-              className={`w-full p-3 rounded-2xl text-xs border outline-none ${theme.input}`}
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setIsOcrOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold hover:bg-white/10"
-              >
-                Tancar
+            <form onSubmit={handleAddYear} className="space-y-3 text-xs">
+              <label className="block font-bold">Any de l’exercici (ex. 2027):</label>
+              <input
+                type="text"
+                maxLength={4}
+                inputMode="numeric"
+                value={newYearInput}
+                onChange={(e) => setNewYearInput(e.target.value.replace(/\D/g, ''))}
+                className={`w-full px-3 py-2.5 rounded-xl border font-bold text-center text-base outline-none ${theme.input}`}
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold">
+                Afegir exercici
               </button>
-              <button
-                onClick={handleProcessOcr}
-                className="px-4 py-2 rounded-xl bg-yellow-400 text-[#14200f] text-xs font-extrabold"
-              >
-                Extreure dades i omplir
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
 
-      {/* ====================================================================
-          MODAL: PIN DE SEGURETAT TRESORERIA
-         ==================================================================== */}
-      {isPinModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-sm rounded-3xl border p-6 space-y-4 ${theme.surface}`}>
+      {/* ==================================================================== */}
+      {/* MODAL: NOU / EDITAR MOVIMENT (AMB ACTE + ESDEVENIMENT + MINIATURA)   */}
+      {/* ==================================================================== */}
+      {showMovementModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+          <div className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl space-y-4 my-8 ${theme.card}`}>
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-yellow-400" />
-                <h3 className={`font-display font-black text-lg ${theme.heading}`}>
-                  Seguretat Tresoreria (PIN)
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsPinModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-white/10"
-              >
-                <X className="w-5 h-5" />
+              <h3 className="font-display font-black text-lg">
+                {editingMovement ? 'Editar Moviment' : 'Nou Moviment de Tresoreria'}
+              </h3>
+              <button onClick={() => setShowMovementModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {!isUnlocked && pinCode ? (
-              <form onSubmit={handleUnlockWithPin} className="space-y-3">
-                <p className={`text-xs ${theme.muted}`}>
-                  Aquesta sessió està en <strong>Mode Consulta</strong>. Introdueix el PIN de 4 dígits de la Junta per editar o afegir moviments.
+            <form onSubmit={handleSaveMovement} className="space-y-3.5 text-xs">
+              {!editingMovement && (
+                <div className="space-y-1.5">
+                  <div className={`text-[10px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                    Plantilles ràpides (1 clic):
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() =>
+                          setFormMov((prev: any) => ({
+                            ...prev,
+                            type: tpl.type,
+                            category: tpl.category,
+                            concept: tpl.concept,
+                            paymentMethod: tpl.paymentMethod,
+                            pendingReturn: false
+                          }))
+                        }
+                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className={`grid grid-cols-2 gap-2 p-1 rounded-xl ${darkMode ? 'bg-black/20' : 'bg-[#ebf2e8]'}`}>
+                <button
+                  type="button"
+                  onClick={() => setFormMov({ ...formMov, type: 'ingres', category: 'Barres', pendingReturn: false })}
+                  className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
+                    formMov.type === 'ingres' ? 'bg-emerald-500 text-[#091107]' : theme.muted
+                  }`}
+                >
+                  + Ingrés
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFormMov({ ...formMov, type: 'despesa', category: 'Pirotècnia' })}
+                  className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
+                    formMov.type === 'despesa' ? 'bg-rose-500 text-white' : theme.muted
+                  }`}
+                >
+                  - Despesa
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Data</label>
+                  <input
+                    type="date"
+                    required
+                    value={formMov.date}
+                    onChange={(e) => setFormMov({ ...formMov, date: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Import (€)</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    placeholder="0,00"
+                    value={formMov.amount}
+                    onChange={(e) => setFormMov({ ...formMov, amount: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Concepte</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Pirotècnia Correfoc, Barra Nit..."
+                  value={formMov.concept}
+                  onChange={(e) => setFormMov({ ...formMov, concept: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                />
+              </div>
+
+              {/* ACTE ASSOCIAT + ESDEVENIMENT (CADA UN AMB EL SEU BOTÓ '+ NOU') */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold">Acte associat</label>
+                    <button
+                      type="button"
+                      onClick={() => setInlineNewActOpen((v) => !v)}
+                      className={`text-[11px] font-extrabold hover:underline cursor-pointer ${theme.accentText}`}
+                    >
+                      {inlineNewActOpen ? 'Cancel·lar' : '+ Nou acte'}
+                    </button>
+                  </div>
+                  {inlineNewActOpen ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Nom del nou acte..."
+                        value={inlineNewActName}
+                        onChange={(e) => setInlineNewActName(e.target.value)}
+                        className={`flex-1 min-w-0 px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleQuickCreateInlineAct}
+                        className="px-2.5 py-2 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold cursor-pointer shrink-0"
+                      >
+                        Afegir
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={formMov.act}
+                      onChange={(e) => setFormMov({ ...formMov, act: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                    >
+                      {acts.map((a) => (
+                        <option key={a.id} value={a.name}>{a.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold flex items-center gap-1">
+                      <CalendarDays className="w-3.5 h-3.5 text-yellow-400" />
+                      <span>Esdeveniment</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setInlineNewEventOpen((v) => !v)}
+                      className={`text-[11px] font-extrabold hover:underline cursor-pointer ${theme.accentText}`}
+                    >
+                      {inlineNewEventOpen ? 'Cancel·lar' : '+ Nou esdev.'}
+                    </button>
+                  </div>
+                  {inlineNewEventOpen ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Ex: Cercavila Diürna..."
+                        value={inlineNewEventName}
+                        onChange={(e) => setInlineNewEventName(e.target.value)}
+                        className={`flex-1 min-w-0 px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleQuickCreateInlineEvent}
+                        className="px-2.5 py-2 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold cursor-pointer shrink-0"
+                      >
+                        Afegir
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={formMov.esdeveniment}
+                      onChange={(e) => setFormMov({ ...formMov, esdeveniment: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                    >
+                      {eventsList.map((ev) => (
+                        <option key={ev} value={ev}>{ev}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold mb-1">Categoria</label>
+                  <select
+                    value={formMov.category}
+                    onChange={(e) => setFormMov({ ...formMov, category: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  >
+                    {(formMov.type === 'ingres' ? CATEGORIES_INGRES : CATEGORIES_DESPESA).map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Mètode de pagament</label>
+                  <select
+                    value={formMov.paymentMethod}
+                    onChange={(e) => setFormMov({ ...formMov, paymentMethod: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  >
+                    {PAYMENT_METHODS.map((pm) => (
+                      <option key={pm} value={pm}>{pm}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Membre / Resp.</label>
+                  <input
+                    type="text"
+                    value={formMov.member}
+                    onChange={(e) => setFormMov({ ...formMov, member: e.target.value })}
+                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+              </div>
+
+              {formMov.type === 'despesa' && (
+                <div className={`p-3 rounded-xl border space-y-2 ${theme.subCard}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold">Estat de la factura / pagament:</span>
+                    <select
+                      value={formMov.status}
+                      onChange={(e) => setFormMov({ ...formMov, status: e.target.value })}
+                      className={`px-2.5 py-1 rounded-lg border font-bold outline-none ${theme.input}`}
+                    >
+                      <option value="pagat">Pagat / Liquidat</option>
+                      <option value="pendent">Pendent de pagar</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={formMov.pendingReturn}
+                      onChange={(e) => setFormMov({ ...formMov, pendingReturn: e.target.checked })}
+                      className="rounded accent-yellow-400"
+                    />
+                    <span className="font-semibold text-amber-400">
+                      Avançat de butxaca (Pendent retornar al membre)
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {/* Adjuntar i Previsualitzar Foto del Tiquet */}
+              <div className={`p-3 rounded-xl border space-y-2.5 ${theme.subCard}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Camera className="w-4 h-4 text-yellow-400 shrink-0" />
+                    <span>{formMov.receiptImage ? 'Tiquet adjuntat i comprimit ✓' : 'Adjuntar foto del tiquet (compressió auto)'}</span>
+                  </div>
+                  <label className={`px-3 py-1.5 rounded-lg font-bold cursor-pointer ${darkMode ? 'bg-yellow-400/20 text-yellow-400 hover:bg-yellow-400/30' : 'bg-amber-500/15 text-amber-800 hover:bg-amber-500/25'}`}>
+                    {formMov.receiptImage ? 'Canviar foto' : 'Pujar foto'}
+                    <input type="file" accept="image/*" onChange={handleReceiptFileChange} className="hidden" />
+                  </label>
+                </div>
+                {formMov.receiptImage && (
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <img
+                      src={formMov.receiptImage}
+                      alt="Miniatura tiquet"
+                      onClick={() => setPreviewReceipt({ concept: formMov.concept || 'Tiquet adjunt', receiptImage: formMov.receiptImage })}
+                      className="h-16 w-24 object-cover rounded-lg border border-yellow-400/40 cursor-pointer"
+                      title="Prem per ampliar el tiquet"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFormMov((prev: any) => ({ ...prev, receiptImage: '' }))}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 font-bold cursor-pointer"
+                    >
+                      Treure foto
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-bold mb-1">Notes addicionals</label>
+                <input
+                  type="text"
+                  placeholder="Núm. factura, observacions..."
+                  value={formMov.notes}
+                  onChange={(e) => setFormMov({ ...formMov, notes: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowMovementModal(false)}
+                  className={`px-4 py-2.5 rounded-xl border font-bold cursor-pointer ${theme.pill}`}
+                >
+                  Cancel·lar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold cursor-pointer"
+                >
+                  Desar moviment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: CREAR / EDITAR ACTE                                           */}
+      {/* ==================================================================== */}
+      {showActModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-black text-lg">
+                {editingAct ? 'Editar Acte o Projecte' : 'Crear Nou Acte o Projecte'}
+              </h3>
+              <button onClick={() => setShowActModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAct} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Nom de l’acte</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Correfoc de Primavera 2027"
+                  value={formAct.name}
+                  onChange={(e) => setFormAct({ ...formAct, name: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-bold mb-1">Data</label>
+                  <input
+                    type="date"
+                    value={formAct.date}
+                    onChange={(e) => setFormAct({ ...formAct, date: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Pressupost (€)</label>
+                  <input
+                    type="number"
+                    placeholder="1500"
+                    value={formAct.budget}
+                    onChange={(e) => setFormAct({ ...formAct, budget: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold mb-1">Estat</label>
+                  <select
+                    value={formAct.status}
+                    onChange={(e) => setFormAct({ ...formAct, status: e.target.value })}
+                    className={`w-full px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                  >
+                    <option value="Actiu">Actiu</option>
+                    <option value="Tancat">Tancat</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Descripció</label>
+                <input
+                  type="text"
+                  placeholder="Breu resum de l'acte..."
+                  value={formAct.description}
+                  onChange={(e) => setFormAct({ ...formAct, description: e.target.value })}
+                  className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowActModal(false)} className={`px-4 py-2 rounded-xl border font-bold ${theme.pill}`}>
+                  Cancel·lar
+                </button>
+                <button type="submit" className="px-5 py-2 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold">
+                  {editingAct ? 'Guardar canvis' : 'Crear acte'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: SEGURETAT PIN DE TRESORERIA                                   */}
+      {/* ==================================================================== */}
+      {showPinModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-sm rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-yellow-400" />
+                <h3 className="font-display font-black text-base">Seguretat Tresoreria (PIN)</h3>
+              </div>
+              <button onClick={() => setShowPinModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {pinError && (
+              <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-rose-400 text-xs font-bold">
+                {pinError}
+              </div>
+            )}
+
+            {cloudPin && !isUnlocked ? (
+              <form onSubmit={handleVerifyPin} className="space-y-3 text-xs">
+                <p className={theme.muted}>
+                  L’edició està protegida. Introdueix el PIN de 4 dígits de la Junta per desbloquejar els canvis:
                 </p>
                 <input
                   type="password"
-                  inputMode="numeric"
                   maxLength={4}
+                  inputMode="numeric"
                   autoFocus
-                  value={pinInput}
-                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
                   placeholder="••••"
-                  className={`w-full text-center tracking-[0.6em] text-xl font-black py-3 rounded-2xl border outline-none ${theme.input}`}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value)}
+                  className={`w-full text-center tracking-[0.6em] text-xl font-black py-3 rounded-xl border outline-none ${theme.input}`}
                 />
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs"
-                >
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold">
                   Desbloquejar Tresoreria
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleSaveNewPin} className="space-y-3">
-                <p className={`text-xs ${theme.muted}`}>
-                  {pinCode
-                    ? 'Hi ha un PIN actiu sincronitzat al núvol. Pots canviar-lo o desactivar-lo.'
-                    : 'Defineix un PIN de 4 dígits perquè qualsevol membre pugui consultar els comptes però només la Junta pugui modificar-los.'}
+              <form onSubmit={handleSaveNewPin} className="space-y-3 text-xs">
+                <p className={theme.muted}>
+                  Defineix un PIN de 4 dígits sincronitzat al núvol. Mentre estigui actiu, qui obri l’enllaç públic només podrà consultar dades sense modificar-les.
                 </p>
                 <input
                   type="text"
-                  inputMode="numeric"
                   maxLength={4}
+                  inputMode="numeric"
+                  placeholder="Nou PIN (4 dígits)"
                   value={newPinInput}
                   onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, ''))}
-                  placeholder="Nou PIN (4 dígits)"
-                  className={`w-full text-center tracking-[0.4em] text-lg font-black py-2.5 rounded-2xl border outline-none ${theme.input}`}
+                  className={`w-full text-center tracking-[0.4em] text-lg font-black py-2.5 rounded-xl border outline-none ${theme.input}`}
                 />
-                <div className="flex flex-col gap-2">
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold">
+                  {cloudPin ? 'Actualitzar PIN' : 'Activar PIN de 4 dígits'}
+                </button>
+                {cloudPin && (
                   <button
-                    type="submit"
-                    className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs"
+                    type="button"
+                    onClick={handleRemovePin}
+                    className="w-full py-2 rounded-xl bg-rose-500/15 text-rose-400 font-bold"
                   >
-                    {pinCode ? 'Actualitzar PIN' : 'Activar PIN de 4 dígits'}
+                    Desactivar protecció PIN
                   </button>
-                  {pinCode && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsUnlocked(false);
-                          setIsPinModalOpen(false);
-                          showToast('Sessió bloquejada en Mode Consulta');
-                        }}
-                        className="w-full py-2 rounded-xl bg-white/10 text-xs font-bold"
-                      >
-                        Bloquejar sessió ara
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRemovePin}
-                        className="w-full py-2 rounded-xl text-rose-400 hover:bg-rose-500/10 text-xs font-bold"
-                      >
-                        Desactivar protecció PIN
-                      </button>
-                    </>
-                  )}
-                </div>
+                )}
               </form>
             )}
           </div>
         </div>
       )}
 
-      {/* ====================================================================
-          MODAL: CONNEXIÓ NÚVOL FIREBASE
-         ==================================================================== */}
-      {isCloudModalOpen && (
+      {/* ==================================================================== */}
+      {/* MODAL: CONFIGURACIÓ NÚVOL FIREBASE                                   */}
+      {/* ==================================================================== */}
+      {showCloudModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-md rounded-3xl border p-6 space-y-4 ${theme.surface}`}>
+          <div className={`w-full max-w-lg rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Cloud className="w-5 h-5 text-emerald-400" />
-                <h3 className={`font-display font-black text-lg ${theme.heading}`}>
-                  Sincronització al Núvol (Firebase)
-                </h3>
+                <h3 className="font-display font-black text-base">Sincronització al Núvol (Firebase)</h3>
               </div>
-              <button
-                onClick={() => setIsCloudModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-white/10"
-              >
-                <X className="w-5 h-5" />
+              <button onClick={() => setShowCloudModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-2xl bg-white/5 border border-white/10 p-3.5 text-xs space-y-1">
-              <div>
+            <div className={`p-3.5 rounded-2xl border text-xs space-y-1 ${theme.subCard}`}>
+              <div className="font-bold">
                 Estat actual:{' '}
-                <strong
-                  className={
-                    cloudStatus === 'synced'
-                      ? 'text-emerald-400'
-                      : cloudStatus === 'connecting'
-                      ? 'text-amber-400'
-                      : 'text-rose-400'
-                  }
-                >
-                  {cloudStatus === 'synced'
-                    ? 'Connectat i sincronitzat en temps real'
-                    : cloudStatus === 'connecting'
-                    ? 'Connectant amb Firebase...'
-                    : 'Mode Local (sense claus configurades)'}
-                </strong>
+                <span className={fbStatus === 'synced' ? 'text-emerald-400' : 'text-amber-400'}>
+                  {fbStatus === 'synced'
+                    ? `Connectat al projecte "${fbConfig?.projectId}"`
+                    : 'Pendent de connectar'}
+                </span>
               </div>
+              {fbErrorMsg && <div className="text-rose-400 font-semibold">{fbErrorMsg}</div>}
               <p className={theme.muted}>
-                Si ja has posat les claus a <code>MANUAL_FIREBASE_CONFIG</code> dins de <code>src/App.tsx</code>, s’activa automàticament. També pots enganxar aquí el bloc <code>firebaseConfig</code> per vincular aquest navegador a l’instant:
+                Tots els dispositius (ordinador i mòbils de la Junta) comparteixen automàticament els moviments, tiquets comprimits i PIN.
               </p>
             </div>
 
-            <form onSubmit={handleSaveFirebaseFromModal} className="space-y-3">
+            <form onSubmit={handleSaveCustomFirebase} className="space-y-3 text-xs">
+              <label className="block font-bold">
+                Enganxa aquí el bloc <code className={theme.accentText}>firebaseConfig</code> del teu projecte Firebase:
+              </label>
               <textarea
-                rows={4}
-                value={fbPasteText}
-                onChange={(e) => setFbPasteText(e.target.value)}
-                placeholder={'apiKey: "AIzaSy...",\nauthDomain: "...",\nprojectId: "...",'}
-                className={`w-full p-3 rounded-2xl text-xs font-mono border outline-none ${theme.input}`}
+                rows={5}
+                value={rawFbConfigText}
+                onChange={(e) => setRawFbConfigText(e.target.value)}
+                placeholder={`apiKey: "AIzaSy...",\nauthDomain: "el-tresor-del-drac.firebaseapp.com",\nprojectId: "el-tresor-del-drac",\nstorageBucket: "...",\nmessagingSenderId: "...",\nappId: "..."`}
+                className={`w-full p-3 rounded-xl border font-mono text-[11px] outline-none ${theme.input}`}
               />
               <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsCloudModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold hover:bg-white/10"
-                >
+                <button type="button" onClick={() => setShowCloudModal(false)} className={`px-4 py-2 rounded-xl border font-bold ${theme.pill}`}>
                   Tancar
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-400 text-[#0c1409] text-xs font-extrabold"
-                >
-                  Connectar aquest dispositiu
+                <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-[#091107] font-extrabold">
+                  Connectar Núvol
                 </button>
               </div>
             </form>
@@ -2665,71 +4141,75 @@ export default function AccountingApp() {
         </div>
       )}
 
-      {/* ====================================================================
-          MODAL: PREVISUALITZACIÓ DE FOTO TIQUET
-         ==================================================================== */}
-      {previewPhoto && (
-        <div
-          onClick={() => setPreviewPhoto(null)}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="relative max-w-xl w-full">
-            <button
-              onClick={() => setPreviewPhoto(null)}
-              className="absolute -top-10 right-0 text-white hover:text-yellow-400 flex items-center gap-1 text-xs font-bold"
-            >
-              <X className="w-5 h-5" />
-              <span>Tancar</span>
-            </button>
-            <img
-              src={previewPhoto}
-              alt="Justificant tiquet"
-              className="w-full max-h-[80vh] object-contain rounded-2xl border border-white/20 shadow-2xl"
-            />
+      {/* ==================================================================== */}
+      {/* MODAL: ESCÀNER OCR TIQUETS                                           */}
+      {/* ==================================================================== */}
+      {showOcrModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 text-center ${theme.card}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-black text-base">Escàner Ràpid de Tiquets</h3>
+              <button onClick={() => setShowOcrModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className={`p-6 rounded-2xl border-2 border-dashed border-yellow-400/40 space-y-3 ${theme.subCard}`}>
+              <Camera className="w-10 h-10 text-yellow-400 mx-auto" />
+              <div className="font-bold text-sm">Fes una foto o selecciona un tiquet</div>
+              <p className={`text-xs ${theme.muted}`}>
+                Comprimim automàticament la imatge (~120 KB) perquè se sincronitzi a l’instant entre el mòbil i l’ordinador.
+              </p>
+              <label className="inline-block px-5 py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs cursor-pointer">
+                {ocrLoading ? 'Optimitzant imatge...' : 'Seleccionar o fer foto'}
+                <input type="file" accept="image/*" capture="environment" onChange={handleOcrFileUpload} className="hidden" />
+              </label>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ====================================================================
-          MODAL: AFEGIR NOU EXERCICI / TEMPORADA
-         ==================================================================== */}
-      {isNewExerciciOpen && (
+      {/* ==================================================================== */}
+      {/* MODAL: INSTAL·LAR APP MÒBIL (PWA)                                   */}
+      {/* ==================================================================== */}
+      {showInstallModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className={`w-full max-w-xs rounded-3xl border p-5 space-y-4 ${theme.surface}`}>
-            <h3 className={`font-display font-black text-base ${theme.heading}`}>
-              Afegir Nou Exercici
-            </h3>
-            <input
-              type="text"
-              value={newExerciciYear}
-              onChange={(e) => setNewExerciciYear(e.target.value)}
-              placeholder="Ex: 2027"
-              className={`w-full px-3 py-2 rounded-xl text-sm border outline-none ${theme.input}`}
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setIsNewExerciciOpen(false)}
-                className="px-3 py-1.5 rounded-xl text-xs font-semibold hover:bg-white/10"
-              >
-                Cancel·lar
-              </button>
-              <button
-                onClick={async () => {
-                  const clean = newExerciciYear.trim();
-                  if (clean && !exercicis.includes(clean)) {
-                    const next = [...exercicis, clean].sort();
-                    setExercicis(next);
-                    setSelectedExercici(clean);
-                    await syncConfigToCloud(pinCode, next);
-                    showToast(`Exercici ${clean} creat`);
-                  }
-                  setIsNewExerciciOpen(false);
-                }}
-                className="px-4 py-1.5 rounded-xl bg-yellow-400 text-[#14200f] text-xs font-extrabold"
-              >
-                Crear
+          <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-black text-base">Instal·lar El Tresor del Drac al Mòbil</h3>
+              <button onClick={() => setShowInstallModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
               </button>
             </div>
+            <div className="space-y-3 text-xs leading-relaxed">
+              <div className={`p-3.5 rounded-2xl border ${theme.subCard}`}>
+                <div className={`font-extrabold mb-1 ${theme.accentText}`}>📱 iPhone (Safari):</div>
+                <p>Prem la icona de <strong>Compartir</strong> (quadrat amb fletxa cap amunt a baix) i selecciona <strong>«Afegir a la pantalla d’inici»</strong>.</p>
+              </div>
+              <div className={`p-3.5 rounded-2xl border ${theme.subCard}`}>
+                <div className="font-extrabold text-emerald-400 mb-1">🤖 Android (Chrome):</div>
+                <p>Prem el menú <strong>⋮</strong> de dalt a la dreta i toca <strong>«Instal·lar aplicació»</strong> o <strong>«Afegir a la pantalla d’inici»</strong>.</p>
+              </div>
+            </div>
+            <button onClick={() => setShowInstallModal(false)} className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs">
+              Entesos!
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: PREVISUALITZACIÓ FOTO TIQUET                                  */}
+      {/* ==================================================================== */}
+      {previewReceipt && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setPreviewReceipt(null)}>
+          <div className={`max-w-lg w-full rounded-3xl border p-4 space-y-3 ${theme.card}`} onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-sm truncate">{previewReceipt.concept}</div>
+              <button onClick={() => setPreviewReceipt(null)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img src={previewReceipt.receiptImage} alt="Tiquet" className="w-full max-h-[70vh] object-contain rounded-2xl bg-black" />
           </div>
         </div>
       )}
