@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   Camera,
   Image,
+  Eye,
   Printer,
   Wallet,
   TrendingUp,
@@ -96,6 +97,107 @@ const STORAGE_KEY_FB_CUSTOM = 'tresor_drac_fb_custom_v2';
 const STORAGE_KEY_PIN_UNLOCKED = 'tresor_drac_pin_unlocked_v2';
 
 // ============================================================================
+// TIPUS ESTRICTES I SEGURETAT (SANITITZACIÓ I VALIDACIÓ DE TIQUETS)
+// ============================================================================
+type MovementType = 'ingres' | 'despesa';
+type MovementStatus = 'pagat' | 'pendent';
+type KpiBreakdownKey = 'saldo' | 'ingressos' | 'despeses' | 'banc';
+
+interface Movement {
+  id: string;
+  date: string;
+  type: MovementType;
+  concept: string;
+  amount: number;
+  category: string;
+  act: string;
+  esdeveniment?: string;
+  paymentMethod: string;
+  status: MovementStatus;
+  pendingReturn: boolean;
+  member: string;
+  notes?: string;
+  receiptImage?: string;
+}
+
+interface ActProject {
+  id: string;
+  name: string;
+  date: string;
+  budget: number;
+  status: string;
+  description?: string;
+}
+
+interface MovementFilters {
+  type: 'tots' | MovementType;
+  category: string;
+  act: string;
+  event: string;
+  status: 'tots' | 'pagat' | 'pendent' | 'retorn';
+  payment: string;
+}
+
+interface FilteredSummary {
+  ingressos: number;
+  despeses: number;
+  net: number;
+  count: number;
+}
+
+interface KpiPartida {
+  label: string;
+  amount: number;
+  count: number;
+  tone: 'positive' | 'negative' | 'neutral';
+}
+
+interface KpiBreakdownData {
+  key: KpiBreakdownKey;
+  title: string;
+  subtitle: string;
+  total: number;
+  tone: 'positive' | 'negative' | 'gold' | 'sky';
+  partidas: KpiPartida[];
+  movements: Movement[];
+  filterPreset: Partial<MovementFilters>;
+}
+
+const DEFAULT_FILTERS: MovementFilters = {
+  type: 'tots',
+  category: 'totes',
+  act: 'tots',
+  event: 'tots',
+  status: 'tots',
+  payment: 'tots'
+};
+
+/** Sanititza la cadena de cerca eliminant caràcters de control i espais sobrants */
+function sanitizeSearchQuery(raw: string): string {
+  return raw
+    .replace(/[<>\u0000-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** Valida que la URL o Data URI del tiquet sigui segura abans de renderitzar-la */
+function isValidReceiptSrc(src?: string): boolean {
+  if (!src || typeof src !== 'string') return false;
+  const trimmed = src.trim();
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=\s]+$/i.test(trimmed)) {
+    return true;
+  }
+  if (trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+// ============================================================================
 // EMBLEMA HOLOGRÀFIC DEL DRAC (SVG ORIGINAL AMB BRILLANTOR ESPECULAR)
 // ============================================================================
 const DracEmblem = ({ size = 'md' }: { size?: 'md' | 'lg' }) => {
@@ -134,7 +236,7 @@ const DracEmblem = ({ size = 'md' }: { size?: 'md' | 'lg' }) => {
 // ============================================================================
 // DADES OFICIALS VERIFICADES (83 MOVIMENTS · EXERCICIS 2025–2026)
 // ============================================================================
-const INITIAL_ACTS = [
+const INITIAL_ACTS: ActProject[] = [
   { id: 'act-1', name: 'Nit de les Bèsties III', date: '2026-10-31', budget: 4500, status: 'Actiu', description: 'Correfoc central, barra popular i espectacle pirotècnic de tardor.' },
   { id: 'act-2', name: 'Correfoc Montcada i Reixac', date: '2026-11-07', budget: 1250, status: 'Tancat', description: 'Sortida convidada i cercavila de foc nocturna.' },
   { id: 'act-3', name: "Festa Major d'Estiu", date: '2026-08-16', budget: 2500, status: 'Tancat', description: 'Correfoc de Festa Major, taller infantil i venda de marxandatge.' },
@@ -157,7 +259,7 @@ const INITIAL_EVENTS = [
   'Assemblea de Colla'
 ];
 
-const INITIAL_MOVEMENTS = [
+const INITIAL_MOVEMENTS: Movement[] = [
   // --- PENDENTS D'ATENCIÓ IMMEDIATA (RETORNS I FACTURES PER PAGAR) ---
   { id: 'mov-001', date: '2026-11-07', type: 'despesa', concept: 'Furgo Montcada', amount: 82.01, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Avançat per membre', status: 'pagat', pendingReturn: true, member: 'Adán', notes: 'Lloguer i carburant furgoneta avançat per Adán', receiptImage: '' },
   { id: 'mov-002', date: '2026-10-31', type: 'despesa', concept: 'Seguretat', amount: 163.35, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura control accessos i vigilància Nit de les Bèsties III', receiptImage: '' },
@@ -254,11 +356,11 @@ const PAYMENT_METHODS = ['Transferència', 'Caixa Efectiu', 'Datàfon / TPV', 'T
 const CHART_COLORS = ['#facc15', '#10b981', '#f59e0b', '#38bdf8', '#f43f5e', '#a78bfa', '#fb923c', '#34d399', '#e879f9'];
 
 const QUICK_TEMPLATES = [
-  { id: 'tpl-piro', label: '🔥 Pirotècnia', type: 'despesa', category: 'Pirotècnia', concept: 'Comanda Pirotècnia ', paymentMethod: 'Transferència' },
-  { id: 'tpl-barra', label: '🍻 Reposició Barra', type: 'despesa', category: 'Barres', concept: 'Reposició begudes i gel ', paymentMethod: 'Targeta Colla' },
-  { id: 'tpl-furgo', label: '🚐 Furgoneta / Gasoil', type: 'despesa', category: 'Transport', concept: 'Lloguer / Gasoil furgoneta ', paymentMethod: 'Targeta Colla' },
-  { id: 'tpl-dietes', label: '🥪 Dietes Colla', type: 'despesa', category: 'Dietes i Colles', concept: 'Avituallament / Sopar colla ', paymentMethod: 'Caixa Efectiu' },
-  { id: 'tpl-quota', label: '🎟️ Quota Soci', type: 'ingres', category: 'Quotes', concept: 'Quota membre colla - ', paymentMethod: 'Bizum' }
+  { id: 'tpl-piro', label: '🔥 Pirotècnia', type: 'despesa' as MovementType, category: 'Pirotècnia', concept: 'Comanda Pirotècnia ', paymentMethod: 'Transferència' },
+  { id: 'tpl-barra', label: '🍻 Reposició Barra', type: 'despesa' as MovementType, category: 'Barres', concept: 'Reposició begudes i gel ', paymentMethod: 'Targeta Colla' },
+  { id: 'tpl-furgo', label: '🚐 Furgoneta / Gasoil', type: 'despesa' as MovementType, category: 'Transport', concept: 'Lloguer / Gasoil furgoneta ', paymentMethod: 'Targeta Colla' },
+  { id: 'tpl-dietes', label: '🥪 Dietes Colla', type: 'despesa' as MovementType, category: 'Dietes i Colles', concept: 'Avituallament / Sopar colla ', paymentMethod: 'Caixa Efectiu' },
+  { id: 'tpl-quota', label: '🎟️ Quota Soci', type: 'ingres' as MovementType, category: 'Quotes', concept: 'Quota membre colla - ', paymentMethod: 'Bizum' }
 ];
 
 // ============================================================================
@@ -266,12 +368,17 @@ const QUICK_TEMPLATES = [
 // ============================================================================
 const formatEUR = (val: number | string) => {
   const num = Number(val) || 0;
-  return (
-    new Intl.NumberFormat('ca-ES', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(num) + ' €'
-  );
+  const formatted = new Intl.NumberFormat('ca-ES', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(Math.abs(num));
+  return `${num < 0 ? '-' : ''}${formatted} €`;
+};
+
+/** Formata imports de sortida / despesa / pendent amb el signe "-" visible */
+const formatNegEUR = (val: number | string) => {
+  const num = Math.abs(Number(val) || 0);
+  return num > 0 ? formatEUR(-num) : formatEUR(0);
 };
 
 const formatDateShort = (iso?: string) => {
@@ -361,14 +468,14 @@ export default function App() {
   const [showYearModal, setShowYearModal] = useState<boolean>(false);
   const [newYearInput, setNewYearInput] = useState<string>('2027');
 
+  // Estats reactius de cerca, filtres, desglòs KPI i inspecció des del Radar
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [filterType, setFilterType] = useState<string>('tots');
-  const [filterCategory, setFilterCategory] = useState<string>('totes');
-  const [filterAct, setFilterAct] = useState<string>('tots');
-  const [filterEvent, setFilterEvent] = useState<string>('tots');
-  const [filterStatus, setFilterStatus] = useState<string>('tots');
+  const [activeFilters, setActiveFilters] = useState<MovementFilters>(DEFAULT_FILTERS);
+  const [activeKpiBreakdown, setActiveKpiBreakdown] = useState<KpiBreakdownKey | null>(null);
+  const [selectedMovement, setSelectedMovement] = useState<Movement | null>(null);
+  const [receiptLoadError, setReceiptLoadError] = useState<boolean>(false);
 
-  const [movements, setMovements] = useState<any[]>(() => {
+  const [movements, setMovements] = useState<Movement[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_MOVEMENTS);
       if (saved) {
@@ -381,7 +488,7 @@ export default function App() {
     return INITIAL_MOVEMENTS;
   });
 
-  const [acts, setActs] = useState<any[]>(() => {
+  const [acts, setActs] = useState<ActProject[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_ACTS);
       if (saved) {
@@ -432,12 +539,12 @@ export default function App() {
 
   // Modals generals
   const [showMovementModal, setShowMovementModal] = useState<boolean>(false);
-  const [editingMovement, setEditingMovement] = useState<any>(null);
+  const [editingMovement, setEditingMovement] = useState<Movement | null>(null);
   const [showActModal, setShowActModal] = useState<boolean>(false);
-  const [editingAct, setEditingAct] = useState<any>(null);
+  const [editingAct, setEditingAct] = useState<ActProject | null>(null);
   const [showInstallModal, setShowInstallModal] = useState<boolean>(false);
   const [showOcrModal, setShowOcrModal] = useState<boolean>(false);
-  const [previewReceipt, setPreviewReceipt] = useState<any>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<Partial<Movement> | null>(null);
   const [toastMessage, setToastMessage] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
 
@@ -556,7 +663,12 @@ export default function App() {
     }
   }, [acts]);
 
-  // Atajo de teclat ⌘K / Ctrl+K per obrir Spotlight
+  // Reinicia l'error de càrrega del tiquet quan canvia el moviment seleccionat
+  useEffect(() => {
+    setReceiptLoadError(false);
+  }, [selectedMovement]);
+
+  // Drecera de teclat ⌘K / Ctrl+K i Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -565,13 +677,16 @@ export default function App() {
         setShowSpotlightModal((prev) => !prev);
       } else if (e.key === 'Escape') {
         setShowSpotlightModal(false);
+        setSelectedMovement(null);
+        setActiveKpiBreakdown(null);
+        setPreviewReceipt(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Títol oficial i icona daurada del Drac a la pestaña del navegador
+  // Títol oficial i icona daurada del Drac a la pestanya del navegador
   useEffect(() => {
     document.title = 'El Tresor del Drac · Portal de Tresoreria';
     const dragonSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#182e12"/><path d="M36 8C26 12 20 20 22 30C16 28 13 22 15 16C10 22 10 33 17 40C22 45 20 52 15 56C25 56 35 51 39 42C44 44 50 42 53 37C47 38 43 35 43 30C48 28 52 23 52 17C47 20 42 20 39 17C41 13 40 10 36 8Z" fill="#FACC15"/><circle cx="33" cy="22" r="2.5" fill="#14200F"/></svg>`;
@@ -646,8 +761,8 @@ export default function App() {
                 }
               } else if (!snap.empty) {
                 const cloudMovs = snap.docs
-                  .map((d) => d.data())
-                  .sort((a: any, b: any) => (b.date || '').localeCompare(a.date || ''));
+                  .map((d) => d.data() as Movement)
+                  .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
                 setMovements(cloudMovs);
               }
               setFbStatus('synced');
@@ -665,8 +780,8 @@ export default function App() {
             (snap) => {
               if (!snap.empty) {
                 const cloudActs = snap.docs
-                  .map((d) => d.data())
-                  .sort((a: any, b: any) => (b.date || '').localeCompare(a.date || ''));
+                  .map((d) => d.data() as ActProject)
+                  .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
                 setActs(cloudActs);
               }
             },
@@ -801,7 +916,7 @@ export default function App() {
   // ============================================================================
   // OPERACIONS CRUD DE MOVIMENTS, ACTES, ESDEVENIMENTS I BARRA
   // ============================================================================
-  const saveMovementToCloud = async (mov: any) => {
+  const saveMovementToCloud = async (mov: Movement) => {
     if (!dbRef.current) return;
     try {
       await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', mov.id), mov);
@@ -846,7 +961,7 @@ export default function App() {
     });
   };
 
-  const openEditMovementModal = (mov: any) => {
+  const openEditMovementModal = (mov: Movement) => {
     requireEditPermission(() => {
       setEditingMovement(mov);
       setInlineNewActOpen(false);
@@ -872,7 +987,7 @@ export default function App() {
       setInlineNewActName('');
       return;
     }
-    const newActObj = {
+    const newActObj: ActProject = {
       id: `act-${Date.now()}`,
       name: cleanName,
       date: formMov.date || new Date().toISOString().slice(0, 10),
@@ -917,7 +1032,7 @@ export default function App() {
       return;
     }
 
-    const movObj = {
+    const movObj: Movement = {
       id: editingMovement ? editingMovement.id : `mov-${Date.now()}`,
       date: formMov.date,
       type: formMov.type,
@@ -959,18 +1074,18 @@ export default function App() {
     });
   };
 
-  const handleMarkReturned = (mov: any) => {
+  const handleMarkReturned = (mov: Movement) => {
     requireEditPermission(async () => {
-      const updated = { ...mov, pendingReturn: false };
+      const updated: Movement = { ...mov, pendingReturn: false };
       setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
       showToast(`Retorn a ${mov.member} marcat com liquidat`);
       await saveMovementToCloud(updated);
     });
   };
 
-  const handleMarkPaid = (mov: any) => {
+  const handleMarkPaid = (mov: Movement) => {
     requireEditPermission(async () => {
-      const updated = { ...mov, status: 'pagat' };
+      const updated: Movement = { ...mov, status: 'pagat' };
       setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
       showToast(`Factura "${mov.concept}" marcada com pagada`);
       await saveMovementToCloud(updated);
@@ -1027,7 +1142,7 @@ export default function App() {
     });
   };
 
-  const openEditActModal = (act: any) => {
+  const openEditActModal = (act: ActProject) => {
     requireEditPermission(() => {
       setEditingAct(act);
       setFormAct({
@@ -1045,7 +1160,7 @@ export default function App() {
     e.preventDefault();
     if (!formAct.name.trim()) return;
 
-    const actObj = {
+    const actObj: ActProject = {
       id: editingAct ? editingAct.id : `act-${Date.now()}`,
       name: formAct.name.trim(),
       date: formAct.date,
@@ -1123,7 +1238,7 @@ export default function App() {
     }
 
     const baseConcept = `${barCloseForm.label.trim() || 'Tancament Barra'} - ${barCloseForm.act}`;
-    const newEntries: any[] = [];
+    const newEntries: Movement[] = [];
     const nowTs = Date.now();
 
     if (barCloseCalc.netCash > 0 && barCloseCalc.tpv > 0) {
@@ -1208,11 +1323,12 @@ export default function App() {
   };
 
   // ============================================================================
-  // CÀLCULS COMPTABLES I FILTRATGE (COMPTE BANCARI REAL SENSE PENDENTS)
+  // CÀLCULS COMPTABLES, FILTRATGE REACTIU I DESGLÒS KPI (USEMEMO)
   // ============================================================================
-  const yearFilteredMovements = useMemo(() => {
-    if (selectedYear === 'Tots') return movements;
-    return movements.filter((m) => (m.date || '').startsWith(selectedYear));
+  const yearFilteredMovements = useMemo<Movement[]>(() => {
+    const sorted = [...movements].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    if (selectedYear === 'Tots') return sorted;
+    return sorted.filter((m) => (m.date || '').startsWith(selectedYear));
   }, [movements, selectedYear]);
 
   const stats = useMemo(() => {
@@ -1222,8 +1338,8 @@ export default function App() {
     let bancReal = 0;
     let retornsPendentsTotal = 0;
     let facturesPendentsTotal = 0;
-    const retornsList: any[] = [];
-    const facturesList: any[] = [];
+    const retornsList: Movement[] = [];
+    const facturesList: Movement[] = [];
 
     yearFilteredMovements.forEach((m) => {
       const amt = Number(m.amount) || 0;
@@ -1273,30 +1389,233 @@ export default function App() {
     };
   }, [yearFilteredMovements]);
 
-  const filteredMovementsList = useMemo(() => {
-    return yearFilteredMovements.filter((m) => {
-      if (filterType !== 'tots' && m.type !== filterType) return false;
-      if (filterCategory !== 'totes' && m.category !== filterCategory) return false;
-      if (filterAct !== 'tots' && m.act !== filterAct) return false;
-      if (filterEvent !== 'tots' && (m.esdeveniment || 'Sense esdeveniment específic') !== filterEvent) return false;
-      if (filterStatus === 'pagat' && (m.status !== 'pagat' || m.pendingReturn)) return false;
-      if (filterStatus === 'pendent' && m.status !== 'pendent') return false;
-      if (filterStatus === 'retorn' && !m.pendingReturn) return false;
+  const sanitizedSearch = useMemo(() => sanitizeSearchQuery(searchQuery), [searchQuery]);
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+  const filteredMovementsList = useMemo<Movement[]>(() => {
+    return yearFilteredMovements.filter((m) => {
+      if (activeFilters.type !== 'tots' && m.type !== activeFilters.type) return false;
+      if (activeFilters.category !== 'totes' && m.category !== activeFilters.category) return false;
+      if (activeFilters.act !== 'tots' && m.act !== activeFilters.act) return false;
+      if (
+        activeFilters.event !== 'tots' &&
+        (m.esdeveniment || 'Sense esdeveniment específic') !== activeFilters.event
+      ) {
+        return false;
+      }
+      if (activeFilters.status === 'pagat' && (m.status !== 'pagat' || m.pendingReturn)) return false;
+      if (activeFilters.status === 'pendent' && m.status !== 'pendent') return false;
+      if (activeFilters.status === 'retorn' && !m.pendingReturn) return false;
+      if (activeFilters.payment === 'banc') {
+        if (m.paymentMethod === 'Caixa Efectiu') return false;
+        if (m.type === 'despesa' && (m.status === 'pendent' || m.pendingReturn)) return false;
+      } else if (activeFilters.payment !== 'tots' && m.paymentMethod !== activeFilters.payment) {
+        return false;
+      }
+
+      if (sanitizedSearch) {
         const match =
-          (m.concept || '').toLowerCase().includes(q) ||
-          (m.act || '').toLowerCase().includes(q) ||
-          (m.esdeveniment || '').toLowerCase().includes(q) ||
-          (m.category || '').toLowerCase().includes(q) ||
-          (m.member || '').toLowerCase().includes(q) ||
-          (m.notes || '').toLowerCase().includes(q);
+          (m.concept || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.act || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.esdeveniment || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.category || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.member || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.paymentMethod || '').toLowerCase().includes(sanitizedSearch) ||
+          (m.notes || '').toLowerCase().includes(sanitizedSearch);
         if (!match) return false;
       }
       return true;
     });
-  }, [yearFilteredMovements, filterType, filterCategory, filterAct, filterEvent, filterStatus, searchQuery]);
+  }, [yearFilteredMovements, activeFilters, sanitizedSearch]);
+
+  const hasActiveMovFilters = useMemo<boolean>(() => {
+    return (
+      Boolean(sanitizedSearch) ||
+      activeFilters.type !== 'tots' ||
+      activeFilters.category !== 'totes' ||
+      activeFilters.act !== 'tots' ||
+      activeFilters.event !== 'tots' ||
+      activeFilters.status !== 'tots' ||
+      activeFilters.payment !== 'tots'
+    );
+  }, [sanitizedSearch, activeFilters]);
+
+  const filteredMovementsSummary = useMemo<FilteredSummary>(() => {
+    let ingressos = 0;
+    let despeses = 0;
+    filteredMovementsList.forEach((m) => {
+      const amt = Number(m.amount) || 0;
+      if (m.type === 'ingres') ingressos += amt;
+      else despeses += amt;
+    });
+    const net = Math.round((ingressos - despeses) * 100) / 100;
+    return {
+      ingressos: Math.round(ingressos * 100) / 100,
+      despeses: Math.round(despeses * 100) / 100,
+      net,
+      count: filteredMovementsList.length
+    };
+  }, [filteredMovementsList]);
+
+  const activeKpiData = useMemo<KpiBreakdownData | null>(() => {
+    if (!activeKpiBreakdown) return null;
+
+    if (activeKpiBreakdown === 'saldo') {
+      const liquidExpenses = yearFilteredMovements.filter(
+        (m) => m.type === 'despesa' && m.status === 'pagat' && !m.pendingReturn
+      );
+      const liquidExpensesTotal =
+        Math.round(liquidExpenses.reduce((acc, m) => acc + (Number(m.amount) || 0), 0) * 100) / 100;
+
+      return {
+        key: 'saldo',
+        title: 'Desglòs · Saldo Net Caixa',
+        subtitle: `Composició comptable completa de l'exercici ${selectedYear}`,
+        total: stats.saldo,
+        tone: stats.saldo >= 0 ? 'gold' : 'negative',
+        partidas: [
+          {
+            label: 'Ingressos Totals verificats',
+            amount: stats.ingressos,
+            count: yearFilteredMovements.filter((m) => m.type === 'ingres').length,
+            tone: 'positive'
+          },
+          {
+            label: 'Despeses liquidades (Efectiu + Banc)',
+            amount: -liquidExpensesTotal,
+            count: liquidExpenses.length,
+            tone: 'negative'
+          },
+          {
+            label: 'Factures pendents de pagament',
+            amount: -stats.facturesPendentsTotal,
+            count: stats.facturesList.length,
+            tone: 'negative'
+          },
+          {
+            label: 'Avançaments pendents retornar a membres',
+            amount: -stats.retornsPendentsTotal,
+            count: stats.retornsList.length,
+            tone: 'negative'
+          }
+        ],
+        movements: yearFilteredMovements,
+        filterPreset: {}
+      };
+    }
+
+    if (activeKpiBreakdown === 'ingressos') {
+      const list = yearFilteredMovements.filter((m) => m.type === 'ingres');
+      const byCat = new Map<string, { amount: number; count: number }>();
+      list.forEach((m) => {
+        const key = m.category || 'Altres';
+        const prev = byCat.get(key) || { amount: 0, count: 0 };
+        byCat.set(key, {
+          amount: Math.round((prev.amount + (Number(m.amount) || 0)) * 100) / 100,
+          count: prev.count + 1
+        });
+      });
+      const partidas: KpiPartida[] = Array.from(byCat.entries())
+        .sort((a, b) => b[1].amount - a[1].amount)
+        .map(([label, val]) => ({ label, amount: val.amount, count: val.count, tone: 'positive' }));
+
+      return {
+        key: 'ingressos',
+        title: 'Desglòs · Ingressos Totals',
+        subtitle: `${list.length} apunts d'entrada registrats (${selectedYear})`,
+        total: stats.ingressos,
+        tone: 'positive',
+        partidas,
+        movements: list,
+        filterPreset: { type: 'ingres' }
+      };
+    }
+
+    if (activeKpiBreakdown === 'despeses') {
+      const list = yearFilteredMovements.filter((m) => m.type === 'despesa');
+      const byCat = new Map<string, { amount: number; count: number }>();
+      list.forEach((m) => {
+        const key = m.category || 'Altres';
+        const prev = byCat.get(key) || { amount: 0, count: 0 };
+        byCat.set(key, {
+          amount: Math.round((prev.amount + (Number(m.amount) || 0)) * 100) / 100,
+          count: prev.count + 1
+        });
+      });
+      const partidas: KpiPartida[] = Array.from(byCat.entries())
+        .sort((a, b) => b[1].amount - a[1].amount)
+        .map(([label, val]) => ({ label, amount: -val.amount, count: val.count, tone: 'negative' }));
+
+      return {
+        key: 'despeses',
+        title: 'Desglòs · Despeses Totals',
+        subtitle: `${list.length} apunts de sortida — inclou ${formatNegEUR(stats.facturesPendentsTotal)} pendents`,
+        total: -stats.despeses,
+        tone: 'negative',
+        partidas,
+        movements: list,
+        filterPreset: { type: 'despesa' }
+      };
+    }
+
+    // Compte Bancari Real Avui
+    const bankList = yearFilteredMovements.filter(
+      (m) => m.paymentMethod !== 'Caixa Efectiu' && !(m.type === 'despesa' && (m.status === 'pendent' || m.pendingReturn))
+    );
+    const byMethod = new Map<string, { amount: number; count: number }>();
+    bankList.forEach((m) => {
+      const key = m.paymentMethod || 'Transferència';
+      const signed = m.type === 'ingres' ? Number(m.amount) || 0 : -(Number(m.amount) || 0);
+      const prev = byMethod.get(key) || { amount: 0, count: 0 };
+      byMethod.set(key, {
+        amount: Math.round((prev.amount + signed) * 100) / 100,
+        count: prev.count + 1
+      });
+    });
+    const partidas: KpiPartida[] = Array.from(byMethod.entries())
+      .sort((a, b) => Math.abs(b[1].amount) - Math.abs(a[1].amount))
+      .map(([label, val]) => ({
+        label,
+        amount: val.amount,
+        count: val.count,
+        tone: val.amount >= 0 ? 'positive' : 'negative'
+      }));
+
+    return {
+      key: 'banc',
+      title: 'Desglòs · Compte Bancari Real Avui',
+      subtitle: `Operacions bancàries liquidades avui (exclou ${formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents)`,
+      total: stats.banc,
+      tone: stats.banc >= 0 ? 'sky' : 'negative',
+      partidas,
+      movements: bankList,
+      filterPreset: { payment: 'banc' }
+    };
+  }, [activeKpiBreakdown, yearFilteredMovements, stats, selectedYear]);
+
+  const updateFilter = <K extends keyof MovementFilters>(key: K, value: MovementFilters[K]) => {
+    setActiveFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery('');
+    setActiveFilters(DEFAULT_FILTERS);
+  };
+
+  const openMovementsBreakdown = (
+    preset: Partial<MovementFilters> & { query?: string } = {}
+  ) => {
+    setSearchQuery(preset.query || '');
+    setActiveFilters({
+      type: preset.type || 'tots',
+      category: preset.category || 'totes',
+      act: preset.act || 'tots',
+      event: preset.event || 'tots',
+      status: preset.status || 'tots',
+      payment: preset.payment || 'tots'
+    });
+    setActiveKpiBreakdown(null);
+    setActiveTab('moviments');
+  };
 
   const categoryBreakdown = useMemo(() => {
     const map: Record<string, number> = {};
@@ -1352,7 +1671,6 @@ export default function App() {
     });
   }, [acts, yearFilteredMovements]);
 
-  // Resultats filtrats per al Buscador Spotlight (⌘K)
   const spotlightResults = useMemo(() => {
     const q = spotlightQuery.trim().toLowerCase();
     const quickActions = [
@@ -1400,13 +1718,13 @@ export default function App() {
       `🐉 *EL TRESOR DEL DRAC — RESUM TRESORERIA (${selectedYear})*`,
       `💰 Saldo net disponible: *${formatEUR(stats.saldo)}*`,
       `   • Efectiu en mà: ${formatEUR(stats.efectiu)} | Compte Bancari: ${formatEUR(stats.banc)}`,
-      `📈 Ingressos: ${formatEUR(stats.ingressos)} | 📉 Despeses: ${formatEUR(stats.despeses)}`,
+      `📈 Ingressos: ${formatEUR(stats.ingressos)} | 📉 Despeses: ${formatNegEUR(stats.despeses)}`,
       ``,
       `⚡ *RADAR D'ATENCIÓ IMMEDIATA:*`,
-      `• Retorns pendents a membres: *${formatEUR(stats.retornsPendentsTotal)}*`,
-      ...stats.retornsList.map((r) => `   - ${r.concept} (${r.member}): ${formatEUR(r.amount)}`),
-      `• Factures pendents de pagar: *${formatEUR(stats.facturesPendentsTotal)}*`,
-      ...stats.facturesList.map((f) => `   - ${f.concept} (${f.act}): ${formatEUR(f.amount)}`)
+      `• Retorns pendents a membres: *${formatNegEUR(stats.retornsPendentsTotal)}*`,
+      ...stats.retornsList.map((r) => `   - ${r.concept} (${r.member}): ${formatNegEUR(r.amount)}`),
+      `• Factures pendents de pagar: *${formatNegEUR(stats.facturesPendentsTotal)}*`,
+      ...stats.facturesList.map((f) => `   - ${f.concept} (${f.act}): ${formatNegEUR(f.amount)}`)
     ];
     return lines.join('\n');
   };
@@ -1474,7 +1792,7 @@ export default function App() {
 
   const handleExportCSV = () => {
     const headers = ['Data', 'Tipus', 'Concepte', 'Import', 'Categoria', 'Acte', 'Esdeveniment', 'MetodePagament', 'Estat', 'PendentRetorn', 'Membre', 'Notes'];
-    const rows = yearFilteredMovements.map((m) =>
+    const rows = filteredMovementsList.map((m) =>
       [
         m.date,
         m.type,
@@ -1862,6 +2180,7 @@ export default function App() {
                 return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => {
                       setActiveTab(item.id);
                       setFloatingNavHovered(false);
@@ -1905,6 +2224,7 @@ export default function App() {
             {isExpandedMenu && (
               <div className={`pt-3 border-t ${theme.divider} space-y-2 animate-view-enter`}>
                 <button
+                  type="button"
                   onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
                   className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer whitespace-nowrap ${
                     darkMode
@@ -1931,6 +2251,7 @@ export default function App() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => setShowInstallModal(true)}
                   className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap ${theme.pill} hover:border-yellow-400/50`}
                 >
@@ -1988,6 +2309,7 @@ export default function App() {
 
                     <div className="flex flex-wrap items-center gap-3 pt-1">
                       <button
+                        type="button"
                         onClick={() => setActiveTab('control')}
                         className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-300 hover:from-yellow-300 hover:to-yellow-200 text-[#14200f] font-extrabold text-sm shadow-[0_10px_28px_rgba(250,204,21,0.28)] border border-yellow-200/80 transition cursor-pointer"
                       >
@@ -1995,6 +2317,7 @@ export default function App() {
                         <span>Entrar al Centre de control</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
                         className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-sm backdrop-blur-md transition cursor-pointer"
                       >
@@ -2002,6 +2325,7 @@ export default function App() {
                         <span>Tancament de Barra</span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => setShowInstallModal(true)}
                         className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-white font-bold text-sm backdrop-blur-md transition cursor-pointer"
                       >
@@ -2030,7 +2354,8 @@ export default function App() {
                           {formatEUR(stats.saldo)}
                         </div>
                         <button
-                          onClick={() => setActiveTab('moviments')}
+                          type="button"
+                          onClick={() => openMovementsBreakdown({})}
                           className="inline-flex items-center gap-1 text-xs font-bold text-white/75 hover:text-yellow-300 mt-1.5 transition cursor-pointer"
                         >
                           <span>Inspeccionar desglossament complet</span>
@@ -2065,7 +2390,6 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Indicador de barra bicolor */}
                         <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden flex gap-0.5">
                           <div
                             className="h-full bg-gradient-to-r from-yellow-400 to-amber-300 rounded-l-full transition-all duration-500"
@@ -2080,7 +2404,10 @@ export default function App() {
 
                       {/* Targetes Ingressos i Despeses amb Gràfics Sparkline en Viu */}
                       <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl border border-emerald-400/30 bg-gradient-to-b from-emerald-500/15 to-emerald-500/[0.04] p-3.5 relative overflow-hidden">
+                        <div
+                          onClick={() => openMovementsBreakdown({ type: 'ingres' })}
+                          className="rounded-2xl border border-emerald-400/30 hover:border-emerald-300 bg-gradient-to-b from-emerald-500/15 to-emerald-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
+                        >
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-emerald-300/90">Ingressos</span>
                             <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
@@ -2110,13 +2437,16 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div className="rounded-2xl border border-rose-400/30 bg-gradient-to-b from-rose-500/15 to-rose-500/[0.04] p-3.5 relative overflow-hidden">
+                        <div
+                          onClick={() => openMovementsBreakdown({ type: 'despesa' })}
+                          className="rounded-2xl border border-rose-400/30 hover:border-rose-300 bg-gradient-to-b from-rose-500/15 to-rose-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
+                        >
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-semibold text-rose-300/90">Despeses</span>
                             <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
                           </div>
                           <div className="font-display text-base sm:text-lg font-black text-rose-300 num-tabular mt-0.5">
-                            {formatEUR(stats.despeses)}
+                            {formatNegEUR(stats.despeses)}
                           </div>
                           <div className="h-9 w-full mt-1.5 -mx-1">
                             <ResponsiveContainer width="100%" height="100%">
@@ -2145,7 +2475,7 @@ export default function App() {
                 </div>
               </section>
 
-              {/* RADAR D'ATENCIÓ IMMEDIATA */}
+              {/* RADAR D'ATENCIÓ IMMEDIATA (CLIC EN TARGETA O BOTÓ 'VEURE') */}
               <section className={`rounded-3xl border p-5 sm:p-6 space-y-5 ${theme.card}`}>
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
@@ -2160,7 +2490,7 @@ export default function App() {
                         Radar d’atenció immediata
                       </h2>
                       <p className={`text-xs ${theme.muted}`}>
-                        Partides pendents de retornar a membres o factures per liquidar ({selectedYear})
+                        Prem qualsevol targeta o «Veure» per inspeccionar el moviment i el tiquet ({selectedYear})
                       </p>
                     </div>
                   </div>
@@ -2173,7 +2503,7 @@ export default function App() {
                           : 'bg-amber-500/15 border-amber-500/35 text-amber-800'
                       }`}
                     >
-                      Retorns: {formatEUR(stats.retornsPendentsTotal)}
+                      Retorns: {formatNegEUR(stats.retornsPendentsTotal)}
                     </span>
                     <span
                       className={`px-3 py-1.5 rounded-full border text-xs font-extrabold num-tabular ${
@@ -2182,9 +2512,10 @@ export default function App() {
                           : 'bg-rose-500/15 border-rose-500/35 text-rose-700'
                       }`}
                     >
-                      Per pagar: {formatEUR(stats.facturesPendentsTotal)}
+                      Per pagar: {formatNegEUR(stats.facturesPendentsTotal)}
                     </span>
                     <button
+                      type="button"
                       onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-[#091107] text-xs font-extrabold shadow-[0_4px_14px_rgba(16,185,129,0.3)] transition cursor-pointer"
                     >
@@ -2192,6 +2523,7 @@ export default function App() {
                       <span>Enviar WhatsApp</span>
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleCopyText(buildRadarSummaryText(), 'radar')}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition cursor-pointer ${theme.pill}`}
                     >
@@ -2205,7 +2537,16 @@ export default function App() {
                   {stats.retornsList.map((item) => (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedMovement(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedMovement(item);
+                        }
+                      }}
+                      className="rounded-2xl border border-amber-400/35 hover:border-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
@@ -2219,14 +2560,32 @@ export default function App() {
                       </div>
                       <div className="text-right shrink-0 space-y-1.5">
                         <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
-                          {formatEUR(item.amount)}
+                          {formatNegEUR(item.amount)}
                         </div>
-                        <button
-                          onClick={() => handleMarkReturned(item)}
-                          className="px-3.5 py-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs shadow-md transition cursor-pointer"
-                        >
-                          Marcar retornat
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedMovement(item);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${theme.pill} hover:border-amber-300`}
+                            title="Veure fitxa del moviment"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Veure</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMarkReturned(item);
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs shadow-md transition cursor-pointer"
+                          >
+                            Marcar retornat
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -2234,7 +2593,16 @@ export default function App() {
                   {stats.facturesList.map((item) => (
                     <div
                       key={item.id}
-                      className="rounded-2xl border border-rose-400/35 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedMovement(item)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedMovement(item);
+                        }
+                      }}
+                      className="rounded-2xl border border-rose-400/35 hover:border-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
@@ -2248,14 +2616,32 @@ export default function App() {
                       </div>
                       <div className="text-right shrink-0 space-y-1.5">
                         <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
-                          {formatEUR(item.amount)}
+                          {formatNegEUR(item.amount)}
                         </div>
-                        <button
-                          onClick={() => handleMarkPaid(item)}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#091107] font-extrabold text-xs shadow-md transition cursor-pointer"
-                        >
-                          Marcar pagat
-                        </button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedMovement(item);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${theme.pill} hover:border-rose-300`}
+                            title="Veure fitxa del moviment"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-rose-400" />
+                            <span>Veure</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMarkPaid(item);
+                            }}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#091107] font-extrabold text-xs shadow-md transition cursor-pointer"
+                          >
+                            Marcar pagat
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -2276,6 +2662,7 @@ export default function App() {
                 <div className="flex items-center justify-between">
                   <h3 className="font-display font-extrabold text-base">Actes i Projectes Recents</h3>
                   <button
+                    type="button"
                     onClick={() => setActiveTab('actes')}
                     className={`text-xs font-bold hover:underline cursor-pointer ${theme.accentText}`}
                   >
@@ -2286,15 +2673,7 @@ export default function App() {
                   {actsWithTotals.slice(0, 3).map((act) => (
                     <div
                       key={act.id}
-                      onClick={() => {
-                        setSearchQuery('');
-                        setFilterType('tots');
-                        setFilterCategory('totes');
-                        setFilterEvent('tots');
-                        setFilterStatus('tots');
-                        setFilterAct(act.name);
-                        setActiveTab('moviments');
-                      }}
+                      onClick={() => openMovementsBreakdown({ act: act.name })}
                       className={`rounded-2xl border p-5 transition duration-200 cursor-pointer ${theme.card} ${theme.cardHover}`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2">
@@ -2314,7 +2693,7 @@ export default function App() {
                         </div>
                         <div className="text-right">
                           <span className={theme.muted}>Despeses: </span>
-                          <span className="font-bold text-rose-400 num-tabular">{formatEUR(act.despeses)}</span>
+                          <span className="font-bold text-rose-400 num-tabular">{formatNegEUR(act.despeses)}</span>
                         </div>
                       </div>
                     </div>
@@ -2325,7 +2704,7 @@ export default function App() {
           )}
 
           {/* ================================================================ */}
-          {/* VISTA 2: CENTRE DE CONTROL FINTECH (DEGRADATS + DONUT CENTRAL)   */}
+          {/* VISTA 2: CENTRE DE CONTROL FINTECH (4 CAIXES KPI CLICABLES)      */}
           {/* ================================================================ */}
           {activeTab === 'control' && (
             <div key="control" className="space-y-6 animate-view-enter">
@@ -2333,11 +2712,12 @@ export default function App() {
                 <div>
                   <h1 className="font-display text-2xl sm:text-3xl font-black">Centre de Control Econòmic</h1>
                   <p className={`text-xs sm:text-sm ${theme.muted}`}>
-                    Anàlisi visual de tresoreria, liquiditat bancària vs. efectiu i categories ({selectedYear})
+                    Prem qualsevol caixa KPI per obrir el desglòs exacte de partides i moviments ({selectedYear})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
                     className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                   >
@@ -2345,6 +2725,7 @@ export default function App() {
                     <span>Arqueig Barra</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs shadow-[0_6px_20px_rgba(16,185,129,0.28)] transition cursor-pointer"
                   >
@@ -2355,7 +2736,18 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveKpiBreakdown('saldo')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveKpiBreakdown('saldo');
+                    }
+                  }}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 ${theme.card} ${theme.cardHover}`}
+                >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-yellow-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Saldo Net Caixa</span>
@@ -2367,9 +2759,24 @@ export default function App() {
                   <div className={`text-[11px] mt-1 num-tabular ${theme.muted}`}>
                     Efectiu: {formatEUR(stats.efectiu)} · Banc: {formatEUR(stats.banc)}
                   </div>
+                  <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold mt-2.5 group-hover:translate-x-0.5 transition-transform ${theme.accentText}`}>
+                    <span>Obrir desglòs complet</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </div>
                 </div>
 
-                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveKpiBreakdown('ingressos')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveKpiBreakdown('ingressos');
+                    }
+                  }}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${theme.card} hover:border-emerald-400/50 hover:-translate-y-0.5`}
+                >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Ingressos Totals</span>
@@ -2379,21 +2786,51 @@ export default function App() {
                     {formatEUR(stats.ingressos)}
                   </div>
                   <div className={`text-[11px] mt-1 ${theme.muted}`}>Barres, actuacions i subvencions</div>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
+                    <span>Veure desglòs d’ingressos</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </div>
                 </div>
 
-                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveKpiBreakdown('despeses')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveKpiBreakdown('despeses');
+                    }
+                  }}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${theme.card} hover:border-rose-400/50 hover:-translate-y-0.5`}
+                >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Despeses Totals</span>
                     <TrendingDown className="w-4 h-4 text-rose-400" />
                   </div>
                   <div className="font-display text-2xl font-black text-rose-400 num-tabular mt-2">
-                    {formatEUR(stats.despeses)}
+                    {formatNegEUR(stats.despeses)}
                   </div>
-                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Inclou {formatEUR(stats.facturesPendentsTotal)} pendents</div>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Inclou {formatNegEUR(stats.facturesPendentsTotal)} pendents</div>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
+                    <span>Veure desglòs de despeses</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </div>
                 </div>
 
-                <div className={`rounded-2xl border p-5 relative overflow-hidden ${theme.card}`}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setActiveKpiBreakdown('banc')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveKpiBreakdown('banc');
+                    }
+                  }}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${theme.card} hover:border-sky-400/50 hover:-translate-y-0.5`}
+                >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Compte Bancari Real Avui</span>
@@ -2402,7 +2839,11 @@ export default function App() {
                   <div className="font-display text-2xl font-black text-sky-400 num-tabular mt-2">
                     {formatEUR(stats.banc)}
                   </div>
-                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Abans de liquidar {formatEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents</div>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Abans de liquidar {formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents</div>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
+                    <span>Veure desglòs bancari</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </div>
                 </div>
               </div>
 
@@ -2433,7 +2874,7 @@ export default function App() {
                         <YAxis stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
                         <Tooltip
                           cursor={{ fill: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                          formatter={(value: any) => formatEUR(value)}
+                          formatter={(value: any, name: any) => (name === 'Despeses' ? formatNegEUR(value) : formatEUR(value))}
                           labelStyle={{
                             color: darkMode ? '#facc15' : '#14200f',
                             fontWeight: 800,
@@ -2483,7 +2924,7 @@ export default function App() {
                           ))}
                         </Pie>
                         <Tooltip
-                          formatter={(value: any) => formatEUR(value)}
+                          formatter={(value: any) => formatNegEUR(value)}
                           labelStyle={{
                             color: darkMode ? '#facc15' : '#14200f',
                             fontWeight: 800
@@ -2508,7 +2949,7 @@ export default function App() {
                         Despesa Total
                       </span>
                       <span className="font-display font-black text-base sm:text-lg text-rose-400 num-tabular mt-0.5">
-                        {formatEUR(stats.despeses)}
+                        {formatNegEUR(stats.despeses)}
                       </span>
                     </div>
                   </div>
@@ -2523,8 +2964,8 @@ export default function App() {
                           />
                           <span className="truncate font-semibold">{cat.name}</span>
                         </div>
-                        <span className="font-bold num-tabular shrink-0 opacity-85">
-                          {formatEUR(cat.value)}
+                        <span className="font-bold text-rose-400 num-tabular shrink-0">
+                          {formatNegEUR(cat.value)}
                         </span>
                       </div>
                     ))}
@@ -2535,7 +2976,7 @@ export default function App() {
           )}
 
           {/* ================================================================ */}
-          {/* VISTA 3: LLIBRE DE MOVIMENTS                                     */}
+          {/* VISTA 3: LLIBRE DE MOVIMENTS (AMB BALANÇ / TOTAL FILTRAT DINÀMIC) */}
           {/* ================================================================ */}
           {activeTab === 'moviments' && (
             <div key="moviments" className="space-y-5 animate-view-enter">
@@ -2548,6 +2989,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={handleExportCSV}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill}`}
                   >
@@ -2555,6 +2997,7 @@ export default function App() {
                     <span>Exportar Excel/CSV</span>
                   </button>
                   <button
+                    type="button"
                     onClick={() => openNewMovementModal()}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
                   >
@@ -2565,21 +3008,32 @@ export default function App() {
               </div>
 
               {/* Barra de filtres i cerca */}
-              <div className={`rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 text-xs ${theme.card}`}>
+              <div className={`rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5 text-xs ${theme.card}`}>
                 <div className="lg:col-span-2 relative flex items-center">
                   <Search className="w-3.5 h-3.5 text-yellow-400 absolute left-3 pointer-events-none" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cercar concepte, acte, esdeveniment..."
-                    className={`w-full pl-9 pr-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                    placeholder="Cercar concepte, furgo, acte..."
+                    aria-label="Cercar moviments"
+                    className={`w-full pl-9 pr-8 py-2 rounded-xl border outline-none ${theme.input}`}
                   />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Esborrar cerca"
+                      className="absolute right-2.5 text-gray-400 hover:text-yellow-400 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <select
-                  value={filterType}
-                  onChange={(e) => setFilterType(e.target.value)}
+                  value={activeFilters.type}
+                  onChange={(e) => updateFilter('type', e.target.value as MovementFilters['type'])}
                   className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
                   <option value="tots">Tipus: Tots</option>
@@ -2588,8 +3042,8 @@ export default function App() {
                 </select>
 
                 <select
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
+                  value={activeFilters.category}
+                  onChange={(e) => updateFilter('category', e.target.value)}
                   className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
                   <option value="totes">Categoria: Totes</option>
@@ -2599,8 +3053,8 @@ export default function App() {
                 </select>
 
                 <select
-                  value={filterAct}
-                  onChange={(e) => setFilterAct(e.target.value)}
+                  value={activeFilters.act}
+                  onChange={(e) => updateFilter('act', e.target.value)}
                   className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
                   <option value="tots">Acte: Tots</option>
@@ -2610,8 +3064,8 @@ export default function App() {
                 </select>
 
                 <select
-                  value={filterEvent}
-                  onChange={(e) => setFilterEvent(e.target.value)}
+                  value={activeFilters.event}
+                  onChange={(e) => updateFilter('event', e.target.value)}
                   className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                 >
                   <option value="tots">Esdeveniment: Tots</option>
@@ -2620,10 +3074,22 @@ export default function App() {
                   ))}
                 </select>
 
+                <select
+                  value={activeFilters.payment}
+                  onChange={(e) => updateFilter('payment', e.target.value)}
+                  className={`px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+                >
+                  <option value="tots">Compte / Mètode: Tots</option>
+                  <option value="banc">Compte Bancari Real</option>
+                  {PAYMENT_METHODS.map((pm) => (
+                    <option key={pm} value={pm}>{pm}</option>
+                  ))}
+                </select>
+
                 <div className="flex items-center gap-1.5">
                   <select
-                    value={filterStatus}
-                    onChange={(e) => setFilterStatus(e.target.value)}
+                    value={activeFilters.status}
+                    onChange={(e) => updateFilter('status', e.target.value as MovementFilters['status'])}
                     className={`flex-1 px-3 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
                   >
                     <option value="tots">Estat: Tots</option>
@@ -2631,17 +3097,10 @@ export default function App() {
                     <option value="pendent">Pendents pagar</option>
                     <option value="retorn">Retorns membres</option>
                   </select>
-                  {(searchQuery || filterType !== 'tots' || filterCategory !== 'totes' || filterAct !== 'tots' || filterEvent !== 'tots' || filterStatus !== 'tots') && (
+                  {hasActiveMovFilters && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setFilterType('tots');
-                        setFilterCategory('totes');
-                        setFilterAct('tots');
-                        setFilterEvent('tots');
-                        setFilterStatus('tots');
-                      }}
+                      onClick={resetAllFilters}
                       className="p-2 rounded-xl bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 cursor-pointer"
                       title="Netejar filtres"
                     >
@@ -2651,12 +3110,86 @@ export default function App() {
                 </div>
               </div>
 
+              {/* MARCADOR DINÀMIC: BALANÇ NET O TOTAL / BALANÇ FILTRAT */}
+              <div
+                className={`rounded-2xl border px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+                  hasActiveMovFilters
+                    ? filteredMovementsSummary.net >= 0
+                      ? 'border-emerald-400/40 bg-emerald-500/10'
+                      : 'border-rose-400/40 bg-rose-500/10'
+                    : theme.card
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      hasActiveMovFilters
+                        ? filteredMovementsSummary.net >= 0
+                          ? 'bg-emerald-500/20 text-emerald-400'
+                          : 'bg-rose-500/20 text-rose-400'
+                        : 'bg-yellow-400/15 text-yellow-400'
+                    }`}
+                  >
+                    <Calculator className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs sm:text-sm font-extrabold flex flex-wrap items-center gap-2">
+                      <span>
+                        {hasActiveMovFilters
+                          ? `Total / Balanç filtrat (${filteredMovementsSummary.count} ${
+                              filteredMovementsSummary.count === 1 ? 'apunt' : 'apunts'
+                            })`
+                          : `Balanç Net (${selectedYear} · ${filteredMovementsSummary.count} apunts)`}
+                      </span>
+                      {hasActiveMovFilters && (
+                        <button
+                          type="button"
+                          onClick={resetAllFilters}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/25 hover:bg-black/40 border border-white/15 text-[10px] font-bold transition cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Netejar filtres</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className={`text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5 num-tabular mt-0.5 ${theme.muted}`}>
+                      <span className="text-emerald-400 font-bold">
+                        Ingressos: +{formatEUR(filteredMovementsSummary.ingressos)}
+                      </span>
+                      <span className="text-rose-400 font-bold">
+                        Despeses: {formatNegEUR(filteredMovementsSummary.despeses)}
+                      </span>
+                      {activeFilters.payment === 'banc' && (
+                        <span className="text-sky-400 font-bold">· Operacions liquidades al banc</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`font-display font-black text-xl sm:text-2xl num-tabular ${
+                    filteredMovementsSummary.net > 0
+                      ? 'text-emerald-400'
+                      : filteredMovementsSummary.net < 0
+                      ? 'text-rose-400'
+                      : theme.muted
+                  }`}
+                >
+                  {filteredMovementsSummary.net > 0 ? '+' : ''}
+                  {formatEUR(filteredMovementsSummary.net)}
+                </div>
+              </div>
+
               {/* Taula de Moviments (Escriptori) + Targetes apilades (Mòbil) */}
               <div className={`rounded-2xl border overflow-hidden ${theme.card}`}>
                 {/* Vista Targetes per a Mòbil */}
                 <div className={`md:hidden divide-y ${darkMode ? 'divide-white/10' : 'divide-[#dce6d7]'}`}>
                   {filteredMovementsList.map((m) => (
-                    <div key={m.id} className="p-4 space-y-2.5 text-xs">
+                    <div
+                      key={m.id}
+                      onClick={() => setSelectedMovement(m)}
+                      className="p-4 space-y-2.5 text-xs cursor-pointer"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className={`text-[11px] font-semibold num-tabular ${theme.muted}`}>
@@ -2695,9 +3228,10 @@ export default function App() {
                           ) : null}
                         </div>
 
-                        <div className="inline-flex items-center gap-1.5">
-                          {m.receiptImage && (
+                        <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          {isValidReceiptSrc(m.receiptImage) && (
                             <button
+                              type="button"
                               onClick={() => setPreviewReceipt(m)}
                               className="p-2 rounded-lg bg-sky-500/15 text-sky-400 cursor-pointer"
                               title="Veure foto del tiquet"
@@ -2706,6 +3240,7 @@ export default function App() {
                             </button>
                           )}
                           <button
+                            type="button"
                             onClick={() => openEditMovementModal(m)}
                             className={`p-2 rounded-lg border cursor-pointer ${theme.pill}`}
                             title="Editar moviment"
@@ -2713,6 +3248,7 @@ export default function App() {
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDeleteMovement(m.id)}
                             className="p-2 rounded-lg bg-rose-500/15 text-rose-400 cursor-pointer"
                             title="Eliminar moviment"
@@ -2740,7 +3276,11 @@ export default function App() {
                     </thead>
                     <tbody className={`divide-y text-xs ${darkMode ? 'divide-white/5' : 'divide-[#e6efe3]'}`}>
                       {filteredMovementsList.map((m) => (
-                        <tr key={m.id} className={darkMode ? 'hover:bg-white/[0.02]' : 'hover:bg-black/[0.02]'}>
+                        <tr
+                          key={m.id}
+                          onClick={() => setSelectedMovement(m)}
+                          className={`cursor-pointer ${darkMode ? 'hover:bg-white/[0.03]' : 'hover:bg-black/[0.02]'}`}
+                        >
                           <td className="py-3.5 px-4 whitespace-nowrap font-medium num-tabular">
                             {formatDateShort(m.date)}
                           </td>
@@ -2785,10 +3325,11 @@ export default function App() {
                           <td className={`py-3.5 px-4 text-right whitespace-nowrap font-display font-black text-sm num-tabular ${m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'}`}>
                             {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
                           </td>
-                          <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <div className="inline-flex items-center gap-1.5">
-                              {m.receiptImage && (
+                              {isValidReceiptSrc(m.receiptImage) && (
                                 <button
+                                  type="button"
                                   onClick={() => setPreviewReceipt(m)}
                                   className="p-1.5 rounded-lg bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 transition cursor-pointer"
                                   title="Veure foto del tiquet"
@@ -2797,6 +3338,7 @@ export default function App() {
                                 </button>
                               )}
                               <button
+                                type="button"
                                 onClick={() => openEditMovementModal(m)}
                                 className={`p-1.5 rounded-lg border transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                                 title="Editar moviment"
@@ -2804,6 +3346,7 @@ export default function App() {
                                 <Edit3 className="w-3.5 h-3.5" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => handleDeleteMovement(m.id)}
                                 className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 hover:bg-rose-500/25 transition cursor-pointer"
                                 title="Eliminar moviment"
@@ -2819,8 +3362,22 @@ export default function App() {
                 </div>
 
                 {filteredMovementsList.length === 0 && (
-                  <div className={`p-8 text-center text-xs ${theme.muted}`}>
-                    Cap moviment coincideix amb els filtres seleccionats.
+                  <div className="p-8 text-center space-y-2">
+                    <div className="font-display font-bold text-sm">
+                      Cap moviment coincideix amb la cerca o els filtres aplicats
+                    </div>
+                    <div className={`text-xs num-tabular ${theme.muted}`}>
+                      Ingressos: 0,00 € · Despeses: 0,00 € · Total filtrat: 0,00 €
+                    </div>
+                    {hasActiveMovFilters && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="mt-1 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs cursor-pointer transition"
+                      >
+                        Netejar filtres i mostrar tots els moviments
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2841,6 +3398,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => requireEditPermission(() => setShowBarCloseModal(true))}
                     className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-emerald-400`}
                   >
@@ -2848,6 +3406,7 @@ export default function App() {
                     <span>Arqueig Barra</span>
                   </button>
                   <button
+                    type="button"
                     onClick={openNewActModal}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
                   >
@@ -2863,7 +3422,7 @@ export default function App() {
                     `🔥 *BALANÇ D'ACTE: ${act.name.toUpperCase()}*`,
                     `📅 Data: ${formatDateShort(act.date)} (${act.status})`,
                     `📈 Ingressos: *${formatEUR(act.ingressos)}*`,
-                    `📉 Despeses: *${formatEUR(act.despeses)}*${act.budget > 0 ? ` (Pressupost: ${formatEUR(act.budget)})` : ''}`,
+                    `📉 Despeses: *${formatNegEUR(act.despeses)}*${act.budget > 0 ? ` (Pressupost: ${formatEUR(act.budget)})` : ''}`,
                     `💰 Resultat net: *${act.balanc >= 0 ? '+' : ''}${formatEUR(act.balanc)}* (${act.movements.length} moviments)`
                   ].join('\n');
 
@@ -2901,6 +3460,7 @@ export default function App() {
                               {act.balanc >= 0 ? '+' : ''}{formatEUR(act.balanc)}
                             </span>
                             <button
+                              type="button"
                               onClick={() => openEditActModal(act)}
                               className={`p-1.5 rounded-lg border transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                               title="Editar acte i pressupost"
@@ -2912,7 +3472,6 @@ export default function App() {
                         <h3 className="font-display font-black text-lg">{act.name}</h3>
                         <p className={`text-xs mt-1 ${theme.muted}`}>{act.description}</p>
 
-                        {/* Barra de control de pressupost */}
                         {act.budget > 0 && (
                           <div className="mt-3 space-y-1">
                             <div className="flex items-center justify-between text-[11px] font-bold">
@@ -2941,7 +3500,7 @@ export default function App() {
                           </div>
                           <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
                             <div className={theme.muted}>Despeses</div>
-                            <div className="font-bold text-rose-400 num-tabular mt-0.5">{formatEUR(act.despeses)}</div>
+                            <div className="font-bold text-rose-400 num-tabular mt-0.5">{formatNegEUR(act.despeses)}</div>
                           </div>
                           <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
                             <div className={theme.muted}>Moviments</div>
@@ -2951,26 +3510,21 @@ export default function App() {
 
                         <div className="flex flex-wrap items-center gap-2">
                           <button
-                            onClick={() => {
-                              setSearchQuery('');
-                              setFilterType('tots');
-                              setFilterCategory('totes');
-                              setFilterEvent('tots');
-                              setFilterStatus('tots');
-                              setFilterAct(act.name);
-                              setActiveTab('moviments');
-                            }}
+                            type="button"
+                            onClick={() => openMovementsBreakdown({ act: act.name })}
                             className={`flex-1 py-2 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                           >
                             Veure moviments
                           </button>
                           <button
+                            type="button"
                             onClick={() => openNewMovementModal({ act: act.name })}
                             className={`py-2 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer ${darkMode ? 'bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-400' : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-800'}`}
                           >
                             + Apunt
                           </button>
                           <button
+                            type="button"
                             onClick={() => openWhatsAppWithText(waText)}
                             className="py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] text-xs font-extrabold inline-flex items-center gap-1 transition cursor-pointer"
                             title="Enviar balanç de l'acte per WhatsApp"
@@ -3000,6 +3554,7 @@ export default function App() {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer"
                 >
@@ -3016,7 +3571,7 @@ export default function App() {
                       <h3 className="font-display font-extrabold text-base">Retorns pendents a membres</h3>
                     </div>
                     <span className="font-display font-black text-amber-400 num-tabular">
-                      {formatEUR(stats.retornsPendentsTotal)}
+                      {formatNegEUR(stats.retornsPendentsTotal)}
                     </span>
                   </div>
                   {stats.retornsList.length === 0 ? (
@@ -3024,20 +3579,48 @@ export default function App() {
                   ) : (
                     <div className="space-y-3">
                       {stats.retornsList.map((item) => (
-                        <div key={item.id} className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${theme.subCard}`}>
+                        <div
+                          key={item.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedMovement(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedMovement(item);
+                            }
+                          }}
+                          className={`p-4 rounded-xl border flex items-center justify-between gap-3 cursor-pointer ${theme.subCard} hover:border-amber-400/50`}
+                        >
                           <div>
                             <div className="text-[10px] font-extrabold uppercase text-amber-400">Retornar a {item.member}</div>
                             <div className="font-bold text-sm">{item.concept}</div>
                             <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
                           </div>
-                          <div className="text-right space-y-1.5">
-                            <div className="font-display font-black text-base text-amber-400 num-tabular">{formatEUR(item.amount)}</div>
-                            <button
-                              onClick={() => handleMarkReturned(item)}
-                              className="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#14200f] font-extrabold text-xs cursor-pointer"
-                            >
-                              Marcar retornat
-                            </button>
+                          <div className="text-right space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                            <div className="font-display font-black text-base text-amber-400 num-tabular">{formatNegEUR(item.amount)}</div>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedMovement(item);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${theme.pill}`}
+                              >
+                                Veure
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkReturned(item);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-yellow-400 text-[#14200f] font-extrabold text-xs cursor-pointer"
+                              >
+                                Marcar retornat
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -3052,7 +3635,7 @@ export default function App() {
                       <h3 className="font-display font-extrabold text-base">Factures pendents de pagar</h3>
                     </div>
                     <span className="font-display font-black text-rose-400 num-tabular">
-                      {formatEUR(stats.facturesPendentsTotal)}
+                      {formatNegEUR(stats.facturesPendentsTotal)}
                     </span>
                   </div>
                   {stats.facturesList.length === 0 ? (
@@ -3060,20 +3643,48 @@ export default function App() {
                   ) : (
                     <div className="space-y-3">
                       {stats.facturesList.map((item) => (
-                        <div key={item.id} className={`p-4 rounded-xl border flex items-center justify-between gap-3 ${theme.subCard}`}>
+                        <div
+                          key={item.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setSelectedMovement(item)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedMovement(item);
+                            }
+                          }}
+                          className={`p-4 rounded-xl border flex items-center justify-between gap-3 cursor-pointer ${theme.subCard} hover:border-rose-400/50`}
+                        >
                           <div>
                             <div className="text-[10px] font-extrabold uppercase text-rose-400">{item.category}</div>
                             <div className="font-bold text-sm">{item.concept}</div>
                             <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
                           </div>
-                          <div className="text-right space-y-1.5">
-                            <div className="font-display font-black text-base text-rose-400 num-tabular">{formatEUR(item.amount)}</div>
-                            <button
-                              onClick={() => handleMarkPaid(item)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-400 text-[#091107] font-extrabold text-xs cursor-pointer"
-                            >
-                              Marcar pagat
-                            </button>
+                          <div className="text-right space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                            <div className="font-display font-black text-base text-rose-400 num-tabular">{formatNegEUR(item.amount)}</div>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedMovement(item);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${theme.pill}`}
+                              >
+                                Veure
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkPaid(item);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-400 text-[#091107] font-extrabold text-xs cursor-pointer"
+                              >
+                                Marcar pagat
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}
@@ -3097,6 +3708,7 @@ export default function App() {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => openWhatsAppWithText(buildRadarSummaryText())}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer no-print"
                 >
@@ -3115,6 +3727,7 @@ export default function App() {
                     Imprimeix o desa en PDF l’estat de comptes oficial amb el balanç per actes i pendents per presentar a la Junta.
                   </p>
                   <button
+                    type="button"
                     onClick={() => window.print()}
                     className="w-full py-2.5 px-4 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
                   >
@@ -3132,6 +3745,7 @@ export default function App() {
                   </p>
                   <div className="flex gap-2">
                     <button
+                      type="button"
                       onClick={handleExportJSON}
                       className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#091107] font-extrabold text-xs transition cursor-pointer"
                     >
@@ -3156,6 +3770,7 @@ export default function App() {
                     </strong>
                   </p>
                   <button
+                    type="button"
                     onClick={() => setShowCloudModal(true)}
                     className={`w-full py-2.5 px-4 rounded-xl border font-bold text-xs transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                   >
@@ -3188,15 +3803,15 @@ export default function App() {
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Total Despeses</div>
-                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatEUR(stats.despeses)}</div>
+                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatNegEUR(stats.despeses)}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Retorns Pendents</div>
-                    <div className="font-black text-base text-amber-400 num-tabular mt-0.5">{formatEUR(stats.retornsPendentsTotal)}</div>
+                    <div className="font-black text-base text-amber-400 num-tabular mt-0.5">{formatNegEUR(stats.retornsPendentsTotal)}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Factures Per Pagar</div>
-                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatEUR(stats.facturesPendentsTotal)}</div>
+                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatNegEUR(stats.facturesPendentsTotal)}</div>
                   </div>
                 </div>
 
@@ -3217,7 +3832,7 @@ export default function App() {
                           <tr key={a.id}>
                             <td className="py-2 pr-4 font-semibold">{a.name}</td>
                             <td className="py-2 px-3 text-right text-emerald-400 num-tabular">{formatEUR(a.ingressos)}</td>
-                            <td className="py-2 px-3 text-right text-rose-400 num-tabular">{formatEUR(a.despeses)}</td>
+                            <td className="py-2 px-3 text-right text-rose-400 num-tabular">{formatNegEUR(a.despeses)}</td>
                             <td className={`py-2 pl-3 text-right font-bold num-tabular ${a.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                               {a.balanc >= 0 ? '+' : ''}{formatEUR(a.balanc)}
                             </td>
@@ -3239,6 +3854,7 @@ export default function App() {
       <nav className={`md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md no-print ${theme.header}`}>
         <div className="grid grid-cols-6 items-center py-2 px-1">
           <button
+            type="button"
             onClick={() => setActiveTab('portada')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'portada' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3246,6 +3862,7 @@ export default function App() {
             <span>Portada</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('control')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'control' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3253,6 +3870,7 @@ export default function App() {
             <span>Control</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('moviments')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'moviments' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3260,6 +3878,7 @@ export default function App() {
             <span>Apunts</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('actes')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'actes' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3267,6 +3886,7 @@ export default function App() {
             <span>Actes</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('pendents')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'pendents' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3274,6 +3894,7 @@ export default function App() {
             <span>Pendents</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('informes')}
             className={`flex flex-col items-center gap-1 py-1 text-[10px] font-bold ${activeTab === 'informes' ? 'text-yellow-400' : theme.muted}`}
           >
@@ -3282,6 +3903,325 @@ export default function App() {
           </button>
         </div>
       </nav>
+
+      {/* ==================================================================== */}
+      {/* MODAL: DESGLÒS KPI DEL CENTRE DE CONTROL ECONÒMIC (1 CLIC)           */}
+      {/* ==================================================================== */}
+      {activeKpiData && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setActiveKpiBreakdown(null)}
+        >
+          <div
+            className={`max-w-2xl w-full rounded-3xl border p-6 space-y-5 shadow-2xl my-auto animate-view-enter ${theme.card}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className={`text-[10px] font-extrabold uppercase tracking-widest ${theme.muted}`}>
+                  Centre de Control Econòmic · Traçabilitat
+                </span>
+                <h3 className="font-display font-black text-xl mt-0.5">{activeKpiData.title}</h3>
+                <p className={`text-xs mt-0.5 ${theme.muted}`}>{activeKpiData.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveKpiBreakdown(null)}
+                aria-label="Tancar desglòs"
+                className={`p-1.5 rounded-xl border cursor-pointer ${theme.pill}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`p-4 rounded-2xl border flex items-center justify-between ${theme.subCard}`}>
+              <div>
+                <div className={`text-xs font-bold ${theme.muted}`}>Import total verificat</div>
+                <div className={`text-[11px] mt-0.5 ${theme.muted}`}>
+                  {activeKpiData.movements.length} moviments inclosos en aquesta mètrica
+                </div>
+              </div>
+              <div
+                className={`font-display font-black text-2xl sm:text-3xl num-tabular ${
+                  activeKpiData.tone === 'positive'
+                    ? 'text-emerald-400'
+                    : activeKpiData.tone === 'negative'
+                    ? 'text-rose-400'
+                    : activeKpiData.tone === 'sky'
+                    ? 'text-sky-400'
+                    : theme.accentText
+                }`}
+              >
+                {activeKpiData.total > 0 && activeKpiData.key === 'ingressos' ? '+' : ''}
+                {formatEUR(activeKpiData.total)}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className={`text-[11px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                Desglòs per partides
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {activeKpiData.partidas.map((p) => (
+                  <div
+                    key={p.label}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-2 text-xs ${theme.subCard}`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold truncate">{p.label}</div>
+                      <div className={`text-[10px] ${theme.muted}`}>{p.count} apunts</div>
+                    </div>
+                    <span
+                      className={`font-display font-black num-tabular shrink-0 ${
+                        p.tone === 'positive'
+                          ? 'text-emerald-400'
+                          : p.tone === 'negative'
+                          ? 'text-rose-400'
+                          : theme.accentText
+                      }`}
+                    >
+                      {p.amount > 0 ? '+' : ''}
+                      {formatEUR(p.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${theme.muted}`}>
+                  Moviments que integren la mètrica
+                </span>
+                <span className={`text-[10px] ${theme.muted}`}>Prem un apunt per veure la fitxa</span>
+              </div>
+              <div className={`max-h-60 overflow-y-auto rounded-2xl border divide-y divide-white/10 text-xs ${theme.subCard}`}>
+                {activeKpiData.movements.length === 0 ? (
+                  <div className={`p-6 text-center ${theme.muted}`}>
+                    Cap moviment registrat en aquesta mètrica (0,00 €)
+                  </div>
+                ) : (
+                  activeKpiData.movements.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveKpiBreakdown(null);
+                        setSelectedMovement(m);
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.04] transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold truncate">{m.concept}</div>
+                        <div className={`text-[10px] truncate ${theme.muted}`}>
+                          {formatDateShort(m.date)} · {m.act} · {m.paymentMethod}
+                        </div>
+                      </div>
+                      <span
+                        className={`font-display font-black num-tabular shrink-0 ${
+                          m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {m.type === 'ingres' ? '+' : '-'}
+                        {formatEUR(m.amount)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveKpiBreakdown(null)}
+                className={`px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer ${theme.pill}`}
+              >
+                Tancar
+              </button>
+              <button
+                type="button"
+                onClick={() => openMovementsBreakdown(activeKpiData.filterPreset)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] text-xs font-extrabold cursor-pointer transition"
+              >
+                <span>Obrir al Llibre de Moviments</span>
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* MODAL: DETALL COMPLET DEL MOVIMENT (DES DEL RADAR O PENDENTS)        */}
+      {/* ==================================================================== */}
+      {selectedMovement && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setSelectedMovement(null)}
+        >
+          <div
+            className={`max-w-lg w-full rounded-3xl border p-6 space-y-4 shadow-2xl my-auto animate-view-enter ${theme.card}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                  {selectedMovement.pendingReturn ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-400 text-[10px] font-extrabold uppercase">
+                      Pendent retornar a {selectedMovement.member}
+                    </span>
+                  ) : selectedMovement.status === 'pendent' ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-rose-400 text-[10px] font-extrabold uppercase">
+                      Factura / Despesa pendent de pagar
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-400 text-[10px] font-extrabold uppercase">
+                      Liquidat
+                    </span>
+                  )}
+                  <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold ${theme.pill}`}>
+                    {selectedMovement.category}
+                  </span>
+                </div>
+                <h3 className="font-display font-black text-lg leading-snug">
+                  {selectedMovement.concept}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedMovement(null)}
+                aria-label="Tancar detall"
+                className={`p-1.5 rounded-xl border cursor-pointer ${theme.pill}`}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`p-4 rounded-2xl border flex items-center justify-between ${theme.subCard}`}>
+              <div>
+                <div className={`text-[11px] font-bold ${theme.muted}`}>Import del moviment</div>
+                <div className={`text-xs mt-0.5 ${theme.muted}`}>
+                  Data: <strong className={darkMode ? 'text-white' : 'text-[#14200f]'}>{formatDateShort(selectedMovement.date)}</strong>
+                </div>
+              </div>
+              <div
+                className={`font-display font-black text-2xl num-tabular ${
+                  selectedMovement.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {selectedMovement.type === 'ingres' ? '+' : '-'}
+                {formatEUR(selectedMovement.amount)}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                <div className={theme.muted}>Acte associat</div>
+                <div className="font-bold mt-0.5">{selectedMovement.act}</div>
+              </div>
+              <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                <div className={theme.muted}>Esdeveniment</div>
+                <div className="font-bold mt-0.5">{selectedMovement.esdeveniment || 'Sense esdeveniment específic'}</div>
+              </div>
+              <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                <div className={theme.muted}>Mètode de pagament</div>
+                <div className="font-bold mt-0.5">{selectedMovement.paymentMethod}</div>
+              </div>
+              <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                <div className={theme.muted}>Membre / Responsable</div>
+                <div className="font-bold mt-0.5">{selectedMovement.member || 'Tresoreria'}</div>
+              </div>
+            </div>
+
+            {selectedMovement.notes && (
+              <div className={`p-3 rounded-xl border text-xs ${theme.subCard}`}>
+                <div className={`font-bold mb-0.5 ${theme.muted}`}>Notes i observacions</div>
+                <div>{selectedMovement.notes}</div>
+              </div>
+            )}
+
+            {/* Visor de tiquet amb validació i fallback visual sense bloquejar dades */}
+            <div className="space-y-1.5">
+              <div className={`text-[11px] font-bold ${theme.muted}`}>Justificant / Tiquet adjunt</div>
+              {isValidReceiptSrc(selectedMovement.receiptImage) && !receiptLoadError ? (
+                <img
+                  src={selectedMovement.receiptImage}
+                  alt={`Tiquet de ${selectedMovement.concept}`}
+                  onClick={() => setPreviewReceipt(selectedMovement)}
+                  onError={() => setReceiptLoadError(true)}
+                  className="w-full max-h-52 object-contain rounded-2xl bg-black/80 border border-yellow-400/30 cursor-pointer"
+                />
+              ) : (
+                <div className={`p-4 rounded-2xl border border-dashed flex items-center gap-3 text-xs ${theme.subCard}`}>
+                  <div className="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center shrink-0">
+                    <Image className={`w-4 h-4 ${theme.muted}`} />
+                  </div>
+                  <div>
+                    <div className="font-bold">Sense tiquet adjunt</div>
+                    <div className={`text-[11px] ${theme.muted}`}>
+                      {receiptLoadError
+                        ? 'No s’ha pogut carregar el fitxer del tiquet, però les dades comptables estan verificades.'
+                        : 'Pots adjuntar una foto del tiquet editant aquest moviment.'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const movToFind = selectedMovement;
+                  setSelectedMovement(null);
+                  openMovementsBreakdown({ query: movToFind.concept });
+                }}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer ${theme.pill} hover:border-yellow-400`}
+              >
+                Veure al Llibre de Moviments
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const movToEdit = selectedMovement;
+                  setSelectedMovement(null);
+                  openEditMovementModal(movToEdit);
+                }}
+                className={`px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer ${theme.pill} hover:border-yellow-400`}
+              >
+                Editar
+              </button>
+              {selectedMovement.pendingReturn && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const movToReturn = selectedMovement;
+                    setSelectedMovement(null);
+                    handleMarkReturned(movToReturn);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] text-xs font-extrabold cursor-pointer"
+                >
+                  Marcar retornat
+                </button>
+              )}
+              {selectedMovement.status === 'pendent' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const movToPay = selectedMovement;
+                    setSelectedMovement(null);
+                    handleMarkPaid(movToPay);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#091107] text-xs font-extrabold cursor-pointer"
+                >
+                  Marcar pagat
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ==================================================================== */}
       {/* MODAL SPOTLIGHT FLOTANT (⌘K)                                         */}
@@ -3306,6 +4246,7 @@ export default function App() {
                 className="w-full bg-transparent text-sm outline-none"
               />
               <button
+                type="button"
                 onClick={() => setShowSpotlightModal(false)}
                 className={`px-2 py-1 rounded-lg border text-[10px] font-bold ${theme.pill}`}
               >
@@ -3322,6 +4263,7 @@ export default function App() {
                   {spotlightResults.actions.map((act) => (
                     <button
                       key={act.id}
+                      type="button"
                       onClick={() => {
                         setShowSpotlightModal(false);
                         act.action();
@@ -3343,15 +4285,10 @@ export default function App() {
                   {spotlightResults.acts.map((a) => (
                     <button
                       key={a.id}
+                      type="button"
                       onClick={() => {
                         setShowSpotlightModal(false);
-                        setSearchQuery('');
-                        setFilterType('tots');
-                        setFilterCategory('totes');
-                        setFilterEvent('tots');
-                        setFilterStatus('tots');
-                        setFilterAct(a.name);
-                        setActiveTab('moviments');
+                        openMovementsBreakdown({ act: a.name });
                       }}
                       className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition cursor-pointer"
                     >
@@ -3375,15 +4312,10 @@ export default function App() {
                   {spotlightResults.movs.map((m) => (
                     <button
                       key={m.id}
+                      type="button"
                       onClick={() => {
                         setShowSpotlightModal(false);
-                        setFilterType('tots');
-                        setFilterCategory('totes');
-                        setFilterAct('tots');
-                        setFilterEvent('tots');
-                        setFilterStatus('tots');
-                        setSearchQuery(m.concept);
-                        setActiveTab('moviments');
+                        setSelectedMovement(m);
                       }}
                       className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/5 text-left transition cursor-pointer"
                     >
@@ -3414,7 +4346,7 @@ export default function App() {
                 <Coins className="w-5 h-5 text-yellow-400" />
                 <h3 className="font-display font-black text-lg">Arqueig i Tancament de Barra</h3>
               </div>
-              <button onClick={() => setShowBarCloseModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowBarCloseModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3593,7 +4525,7 @@ export default function App() {
           <div className={`w-full max-w-xs rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
             <div className="flex items-center justify-between">
               <h3 className="font-display font-black text-base">Nou Exercici Anual</h3>
-              <button onClick={() => setShowYearModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowYearModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3625,7 +4557,7 @@ export default function App() {
               <h3 className="font-display font-black text-lg">
                 {editingMovement ? 'Editar Moviment' : 'Nou Moviment de Tresoreria'}
               </h3>
-              <button onClick={() => setShowMovementModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowMovementModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3718,7 +4650,6 @@ export default function App() {
                 />
               </div>
 
-              {/* ACTE ASSOCIAT + ESDEVENIMENT (CADA UN AMB EL SEU BOTÓ '+ NOU') */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -3942,7 +4873,7 @@ export default function App() {
               <h3 className="font-display font-black text-lg">
                 {editingAct ? 'Editar Acte o Projecte' : 'Crear Nou Acte o Projecte'}
               </h3>
-              <button onClick={() => setShowActModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowActModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -4024,7 +4955,7 @@ export default function App() {
                 <ShieldCheck className="w-5 h-5 text-yellow-400" />
                 <h3 className="font-display font-black text-base">Seguretat Tresoreria (PIN)</h3>
               </div>
-              <button onClick={() => setShowPinModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowPinModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -4097,7 +5028,7 @@ export default function App() {
                 <Cloud className="w-5 h-5 text-emerald-400" />
                 <h3 className="font-display font-black text-base">Sincronització al Núvol (Firebase)</h3>
               </div>
-              <button onClick={() => setShowCloudModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowCloudModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -4149,7 +5080,7 @@ export default function App() {
           <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 text-center ${theme.card}`}>
             <div className="flex items-center justify-between">
               <h3 className="font-display font-black text-base">Escàner Ràpid de Tiquets</h3>
-              <button onClick={() => setShowOcrModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowOcrModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -4176,7 +5107,7 @@ export default function App() {
           <div className={`w-full max-w-md rounded-3xl border p-6 shadow-2xl space-y-4 ${theme.card}`}>
             <div className="flex items-center justify-between">
               <h3 className="font-display font-black text-base">Instal·lar El Tresor del Drac al Mòbil</h3>
-              <button onClick={() => setShowInstallModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setShowInstallModal(false)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -4190,7 +5121,7 @@ export default function App() {
                 <p>Prem el menú <strong>⋮</strong> de dalt a la dreta i toca <strong>«Instal·lar aplicació»</strong> o <strong>«Afegir a la pantalla d’inici»</strong>.</p>
               </div>
             </div>
-            <button onClick={() => setShowInstallModal(false)} className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs">
+            <button type="button" onClick={() => setShowInstallModal(false)} className="w-full py-2.5 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold text-xs">
               Entesos!
             </button>
           </div>
@@ -4205,11 +5136,17 @@ export default function App() {
           <div className={`max-w-lg w-full rounded-3xl border p-4 space-y-3 ${theme.card}`} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <div className="font-bold text-sm truncate">{previewReceipt.concept}</div>
-              <button onClick={() => setPreviewReceipt(null)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
+              <button type="button" onClick={() => setPreviewReceipt(null)} className={`p-1.5 rounded-xl border ${theme.pill}`}>
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <img src={previewReceipt.receiptImage} alt="Tiquet" className="w-full max-h-[70vh] object-contain rounded-2xl bg-black" />
+            {isValidReceiptSrc(previewReceipt.receiptImage) ? (
+              <img src={previewReceipt.receiptImage} alt="Tiquet" className="w-full max-h-[70vh] object-contain rounded-2xl bg-black" />
+            ) : (
+              <div className={`p-6 rounded-2xl border border-dashed text-center text-xs ${theme.subCard}`}>
+                <div className="font-bold">Sense tiquet adjunt</div>
+              </div>
+            )}
           </div>
         </div>
       )}
