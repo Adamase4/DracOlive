@@ -72,7 +72,8 @@ import {
   onSnapshot,
   setDoc,
   deleteDoc,
-  writeBatch
+  writeBatch,
+  getDocs
 } from 'firebase/firestore';
 
 // ============================================================================
@@ -260,94 +261,89 @@ const INITIAL_EVENTS = [
 ];
 
 const INITIAL_MOVEMENTS: Movement[] = [
-  // --- PENDENTS D'ATENCIÓ IMMEDIATA (RETORNS I FACTURES PER PAGAR) ---
-  { id: 'mov-001', date: '2026-11-07', type: 'despesa', concept: 'Furgo Montcada', amount: 82.01, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Avançat per membre', status: 'pagat', pendingReturn: true, member: 'Adán', notes: 'Lloguer i carburant furgoneta avançat per Adán', receiptImage: '' },
-  { id: 'mov-002', date: '2026-10-31', type: 'despesa', concept: 'Seguretat', amount: 163.35, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura control accessos i vigilància Nit de les Bèsties III', receiptImage: '' },
-  { id: 'mov-003', date: '2026-10-31', type: 'despesa', concept: 'Pirotècnia Igual - Comanda Nit de les Bèsties', amount: 845.50, category: 'Pirotècnia', act: 'Nit de les Bèsties III', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura F-2026-412 carretilles i sortidors', receiptImage: '' },
-  { id: 'mov-004', date: '2026-11-02', type: 'despesa', concept: 'Assegurança Responsabilitat Civil i Pirotècnia', amount: 520.00, category: 'Assegurances', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Pòlissa anual obligatòria colla de foc', receiptImage: '' },
-  { id: 'mov-005', date: '2026-11-01', type: 'despesa', concept: 'Distribuïdora Begudes Vallès - Barra', amount: 342.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Albarà begudes barra nocturna', receiptImage: '' },
-  { id: 'mov-006', date: '2026-10-28', type: 'despesa', concept: 'Impremta Ràpida - Cartells i Polseres', amount: 182.47, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió cartelleria A2 i polseres control', receiptImage: '' },
-
-  // --- INGRESSOS OFICIALS (36 MOVIMENTS -> TOTAL 22.698,37 €) ---
-  { id: 'mov-007', date: '2026-09-15', type: 'ingres', concept: 'Subvenció Ajuntament Cultura Popular 2026', amount: 2650.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Resolució subvenció entitats culturals', receiptImage: '' },
-  { id: 'mov-008', date: '2026-11-01', type: 'ingres', concept: 'Recaptació Barra Principal - Nit de les Bèsties III', amount: 3842.50, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Tancament caixa nit + datàfon', receiptImage: '' },
-  { id: 'mov-009', date: '2026-08-16', type: 'ingres', concept: "Actuació Correfoc Festa Major d'Estiu", amount: 1850.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Caixet actuació central Festa Major', receiptImage: '' },
-  { id: 'mov-010', date: '2026-06-20', type: 'ingres', concept: 'Subvenció Diputació Material Pirotècnic', amount: 2200.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Ajut específic cultura tradicional i foc', receiptImage: '' },
-  { id: 'mov-011', date: '2026-10-31', type: 'ingres', concept: 'Recaptació Barra Tarda - Nit de les Bèsties III', amount: 1420.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Torn tarda tabalada i cercavila', receiptImage: '' },
-  { id: 'mov-012', date: '2026-11-07', type: 'ingres', concept: 'Actuació Correfoc Montcada i Reixac', amount: 1250.00, category: 'Actuacions', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Factura emesa a comissió festes', receiptImage: '' },
-  { id: 'mov-013', date: '2026-03-10', type: 'ingres', concept: 'Quotes Socis i Membres Colla (1r Semestre 2026)', amount: 960.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '24 membres actius x 40 €', receiptImage: '' },
-  { id: 'mov-014', date: '2026-09-25', type: 'ingres', concept: 'Quotes Socis i Membres Colla (2n Semestre 2026)', amount: 920.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '23 membres actius x 40 €', receiptImage: '' },
-  { id: 'mov-015', date: '2026-11-01', type: 'ingres', concept: 'Venda Marxandatge (Samarretes i Mocadors) - Nit Bèsties', amount: 685.00, category: 'Marxandatge', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Parada marxandatge plaça', receiptImage: '' },
-  { id: 'mov-016', date: '2026-05-18', type: 'ingres', concept: 'Actuació Trobada de Bèsties de Foc', amount: 950.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Desplaçament i encesa conjunta', receiptImage: '' },
-  { id: 'mov-017', date: '2026-06-24', type: 'ingres', concept: 'Recaptació Barra Correfoc Sant Joan', amount: 1145.40, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Revetlla de Sant Joan', receiptImage: '' },
-  { id: 'mov-018', date: '2026-04-12', type: 'ingres', concept: 'Actuació Cercavila Fira Medieval', amount: 750.00, category: 'Actuacions', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila inaugural i cloenda', receiptImage: '' },
-  { id: 'mov-019', date: '2026-10-10', type: 'ingres', concept: 'Patrocini Comerç Local - Forn de Pa Sant Jordi', amount: 300.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Logotip cartell oficial', receiptImage: '' },
-  { id: 'mov-020', date: '2026-10-14', type: 'ingres', concept: 'Patrocini Taller Mecànic Vallès', amount: 250.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Col·laboració programa actes', receiptImage: '' },
-  { id: 'mov-021', date: '2026-08-17', type: 'ingres', concept: 'Venda Marxandatge Festa Major', amount: 410.50, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Samarretes edició estiu', receiptImage: '' },
-  { id: 'mov-022', date: '2026-11-04', type: 'ingres', concept: 'Retorn Fiança Lloguer Equip So', amount: 200.00, category: 'Altres', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Devolució dipòsit material so', receiptImage: '' },
-  { id: 'mov-023', date: '2026-07-05', type: 'ingres', concept: 'Taller Infantil Pintacares i Dracs (Subvenció Barri)', amount: 350.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Activitat familiar associació veïns', receiptImage: '' },
-  { id: 'mov-024', date: '2025-12-20', type: 'ingres', concept: 'Venda Loteria de Nadal Colla (Liquidació)', amount: 480.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Benefici participacions Nadal 2025', receiptImage: '' },
-  { id: 'mov-025', date: '2025-12-31', type: 'ingres', concept: 'Saldo Inicial Traspassat Exercici 2025', amount: 234.17, category: 'Altres', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Tancament comptable 2025', receiptImage: '' },
-  { id: 'mov-026', date: '2026-08-18', type: 'ingres', concept: 'Donatiu Col·laborador Anònim Festa Major', amount: 150.00, category: 'Patrocinis', act: "Festa Major d'Estiu", esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Aportació voluntària', receiptImage: '' },
-  { id: 'mov-027', date: '2026-10-31', type: 'ingres', concept: 'Venda Tickets Entrepans Barra Nit Bèsties', amount: 420.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Planxa entrepans calents', receiptImage: '' },
-  { id: 'mov-028', date: '2026-09-08', type: 'ingres', concept: 'Quota Nou Membre Alta Setembre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta secció tabalers', receiptImage: '' },
-  { id: 'mov-029', date: '2026-10-05', type: 'ingres', concept: 'Quota Nou Membre Alta Octubre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta portador', receiptImage: '' },
-  { id: 'mov-030', date: '2026-10-26', type: 'ingres', concept: 'Venda Dessuadores Colla (8 uds)', amount: 200.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Comanda interna membres', receiptImage: '' },
-  { id: 'mov-031', date: '2026-10-27', type: 'ingres', concept: 'Venda Dessuadores Infantil (4 uds)', amount: 75.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Talles infantils colla', receiptImage: '' },
-  { id: 'mov-032', date: '2026-10-28', type: 'ingres', concept: 'Venda Bosses Tela Drac (5 uds)', amount: 25.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Tote bags serigrafiades', receiptImage: '' },
-  { id: 'mov-033', date: '2026-10-29', type: 'ingres', concept: 'Recaptació Guardioles Comerços Barri', amount: 185.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recollida 6 guardioles establiments', receiptImage: '' },
-  { id: 'mov-034', date: '2026-05-29', type: 'ingres', concept: 'Actuació Cercavila Escola Bressol', amount: 250.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila sense foc per infants', receiptImage: '' },
-  { id: 'mov-035', date: '2026-06-24', type: 'ingres', concept: 'Venda Mocadors Sant Joan', amount: 125.00, category: 'Marxandatge', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: '25 mocadors venuts', receiptImage: '' },
-  { id: 'mov-036', date: '2026-10-18', type: 'ingres', concept: 'Patrocini Bar La Plaça', amount: 150.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Patrocini trobada tabals', receiptImage: '' },
-  { id: 'mov-037', date: '2026-04-20', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Martí', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
-  { id: 'mov-038', date: '2026-04-22', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Puig', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
-  { id: 'mov-039', date: '2026-05-04', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Soler', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
-  { id: 'mov-040', date: '2026-08-16', type: 'ingres', concept: 'Venda Xapes i Adhesius Colla', amount: 45.00, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Marxandatge petit', receiptImage: '' },
-  { id: 'mov-041', date: '2026-06-11', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Serra', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant', receiptImage: '' },
-  { id: 'mov-042', date: '2026-11-03', type: 'ingres', concept: 'Retorn Envàs Cascos Cerveceria', amount: 25.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Devolució caixes buides', receiptImage: '' },
-
-  // --- DESPESES LIQUIDADES (41 MOVIMENTS -> TOTAL DESPESES = 14.728,77 €) ---
-  { id: 'mov-043', date: '2026-08-14', type: 'despesa', concept: "Pirotècnia Festa Major d'Estiu (Carretilles i Sortidors)", amount: 1480.00, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comanda pirotècnia homologada CE', receiptImage: '' },
-  { id: 'mov-044', date: '2026-06-22', type: 'despesa', concept: 'Pirotècnia Correfoc de Sant Joan', amount: 1120.00, category: 'Pirotècnia', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors drac i carretilles', receiptImage: '' },
-  { id: 'mov-045', date: '2026-05-16', type: 'despesa', concept: 'Pirotècnia Trobada de Bèsties de Foc', amount: 890.00, category: 'Pirotècnia', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Encesa lluïment bèsties', receiptImage: '' },
-  { id: 'mov-046', date: '2026-11-06', type: 'despesa', concept: 'Pirotècnia Correfoc Montcada i Reixac', amount: 640.00, category: 'Pirotècnia', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Material pirotècnic sortida', receiptImage: '' },
-  { id: 'mov-047', date: '2026-10-30', type: 'despesa', concept: 'Lloguer Equip de So i Llums Nit de les Bèsties', amount: 780.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sonorització plaça i il·luminació', receiptImage: '' },
-  { id: 'mov-048', date: '2026-07-20', type: 'despesa', concept: 'Compra Samarretes Colla per Marxandatge (150 uds)', amount: 675.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Estampació serigrafia 3 tintes', receiptImage: '' },
-  { id: 'mov-049', date: '2026-10-31', type: 'despesa', concept: 'Reposició Begudes i Gel Barra Nit de les Bèsties', amount: 612.40, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Compra urgència dissabte tarda', receiptImage: '' },
-  { id: 'mov-050', date: '2026-08-16', type: 'despesa', concept: 'Lloguer Furgoneta Transport Drac - Festa Major', amount: 245.00, category: 'Transport', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Furgoneta gran volum 2 dies', receiptImage: '' },
-  { id: 'mov-051', date: '2026-10-31', type: 'despesa', concept: 'Restauració i Pica-pica Colles Convidades Nit Bèsties', amount: 485.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sopar 85 membres colles convidades', receiptImage: '' },
-  { id: 'mov-052', date: '2026-04-05', type: 'despesa', concept: 'Manteniment i Pintura Ignífuga Estructura Drac', amount: 430.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repàs fibra de vidre i vernís ignífug', receiptImage: '' },
-  { id: 'mov-053', date: '2026-03-18', type: 'despesa', concept: 'Compra 12 Cascos i Ulleres Protecció Ignífuga', amount: 396.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Equipament EPI nous membres', receiptImage: '' },
-  { id: 'mov-054', date: '2026-06-23', type: 'despesa', concept: 'Reposició Begudes Barra Sant Joan', amount: 418.25, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Begudes, gots i gel revetlla', receiptImage: '' },
-  { id: 'mov-055', date: '2026-10-31', type: 'despesa', concept: 'Ambulància Preventiva Nit de les Bèsties III', amount: 450.00, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Servei sanitari preventiu obligatori', receiptImage: '' },
-  { id: 'mov-056', date: '2025-11-29', type: 'despesa', concept: 'Sopar Germanor Colla - Tancament Temporada 2025', amount: 380.00, category: 'Dietes i Colles', act: 'Gestió i Estructura Colla', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Subvenció parcial sopar anual colla', receiptImage: '' },
-  { id: 'mov-057', date: '2026-10-15', type: 'despesa', concept: 'Taxa Ocupació Via Pública i Permisos Ajuntament', amount: 145.00, category: 'Gestió i Taxes', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Permís espectacle pirotècnic i barra', receiptImage: '' },
-  { id: 'mov-058', date: '2026-05-02', type: 'despesa', concept: 'Compra Mocadors Personalitzats Colla (200 uds)', amount: 360.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Mocadors cotó vermell i groc', receiptImage: '' },
-  { id: 'mov-059', date: '2026-10-25', type: 'despesa', concept: 'Ferreteria: Cargols, Pinces i Malla Metàl·lica Drac', amount: 94.30, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recanvis punts de foc', receiptImage: '' },
-  { id: 'mov-060', date: '2026-05-18', type: 'despesa', concept: 'Benzina Furgoneta Trasllat Trobada de Bèsties', amount: 68.50, category: 'Transport', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repostatge anada i tornada', receiptImage: '' },
-  { id: 'mov-061', date: '2026-10-20', type: 'despesa', concept: 'Got Reutilitzable Serigrafiat (500 uds)', amount: 275.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Gots ecològics amb escut colla', receiptImage: '' },
-  { id: 'mov-062', date: '2026-10-31', type: 'despesa', concept: 'Gels i Supermercat Nit de les Bèsties', amount: 114.85, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Llimones, gel i estris barra', receiptImage: '' },
-  { id: 'mov-063', date: '2026-10-31', type: 'despesa', concept: 'Esmorzar Muntatge Escenari i Barra', amount: 76.40, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Esmorzar equip muntatge 9:00h', receiptImage: '' },
-  { id: 'mov-064', date: '2026-09-12', type: 'despesa', concept: 'Compra 4 Extintors Pols ABC + Revisió', amount: 198.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Normativa seguretat correfocs', receiptImage: '' },
-  { id: 'mov-065', date: '2026-06-08', type: 'despesa', concept: 'Taller Reparació Tambors i Baquetes Tabalers', amount: 215.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Pegats nous i baquetes fusta', receiptImage: '' },
-  { id: 'mov-066', date: '2026-09-30', type: 'despesa', concept: 'Comissions Bancàries Trimestrals (T1-T3 2026)', amount: 54.00, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Manteniment compte entitat', receiptImage: '' },
-  { id: 'mov-067', date: '2026-02-14', type: 'despesa', concept: 'Domini Web i Allotjament Anual Colla', amount: 48.40, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Renovació anual domini', receiptImage: '' },
-  { id: 'mov-068', date: '2026-10-30', type: 'despesa', concept: 'Fiança Lloguer Equip So (Recuperada)', amount: 200.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dipòsit inicial equip so', receiptImage: '' },
-  { id: 'mov-069', date: '2026-04-11', type: 'despesa', concept: 'Pirotècnia Cercavila Fira Medieval', amount: 320.00, category: 'Pirotècnia', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors freds i bengales', receiptImage: '' },
-  { id: 'mov-070', date: '2026-04-12', type: 'despesa', concept: 'Dietes Tabalers i Portadors Fira Medieval', amount: 135.00, category: 'Dietes i Colles', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dinar grup actuació migdia', receiptImage: '' },
-  { id: 'mov-071', date: '2026-04-12', type: 'despesa', concept: 'Gasoil Furgoneta Fira Medieval', amount: 52.30, category: 'Transport', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Transport bèstia', receiptImage: '' },
-  { id: 'mov-072', date: '2026-10-29', type: 'despesa', concept: 'Compra Cinta Balisar, Brides i Cinta Americana', amount: 64.20, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Senyalització recorregut foc', receiptImage: '' },
-  { id: 'mov-073', date: '2026-06-15', type: 'despesa', concept: 'Farmaciola Cremades i Primers Auxilis (Reposició)', amount: 88.75, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Apòsits hidrogel i sèrum fisiològic', receiptImage: '' },
-  { id: 'mov-074', date: '2026-11-07', type: 'despesa', concept: 'Entrepans i Aigua Colla Correfoc Montcada', amount: 112.00, category: 'Dietes i Colles', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Avituallament post-correfoc', receiptImage: '' },
-  { id: 'mov-075', date: '2026-11-07', type: 'despesa', concept: 'Peatges Autopista Desplaçament Montcada', amount: 18.40, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Anada i tornada autopista', receiptImage: '' },
-  { id: 'mov-076', date: '2026-07-10', type: 'despesa', concept: 'Compra Bossa Ignífuga Transport Pirotècnia', amount: 135.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Saca homologada ADR', receiptImage: '' },
-  { id: 'mov-077', date: '2025-11-15', type: 'despesa', concept: 'Material Oficina, Carpetes i Talonaris Rifa', amount: 42.15, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió talonaris Nadal 2025', receiptImage: '' },
-  { id: 'mov-078', date: '2026-10-22', type: 'despesa', concept: 'Piles, Llanterna Frontal i Walkie-Talkies', amount: 129.90, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comunicació caps de colla', receiptImage: '' },
-  { id: 'mov-079', date: '2026-10-24', type: 'despesa', concept: 'Aigua i Refrescos Assaig General', amount: 38.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Assaig General', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Assaig coreografia foc i tabals', receiptImage: '' },
-  { id: 'mov-080', date: '2026-01-20', type: 'despesa', concept: 'Còpies Claus Local Assaig', amount: 24.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '4 jocs de claus junta', receiptImage: '' },
-  { id: 'mov-081', date: '2026-08-15', type: 'despesa', concept: 'Carbó i Estopa Encesa Caldera Drac', amount: 46.50, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Consumibles encesa', receiptImage: '' },
-  { id: 'mov-082', date: '2026-09-04', type: 'despesa', concept: 'Neteja i Bugaderia Roba Ignífuga Colla', amount: 95.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Rentat especial dessuadores foc', receiptImage: '' },
-  { id: 'mov-083', date: '2025-12-30', type: 'despesa', concept: 'Ajust Quadratura Caixa 2025', amount: 439.14, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Regularització tancament exercici 2025', receiptImage: '' }
+  { id: 'MOV-001', date: '2026-11-07', type: 'despesa', concept: 'Furgo Montcada', amount: 82.01, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Avançat per membre', status: 'pagat', pendingReturn: true, member: 'Adán', notes: 'Avançat per Adán. Pendent de retorn.', receiptImage: '' },
+  { id: 'MOV-002', date: '2026-10-31', type: 'despesa', concept: 'Seguretat', amount: 163.35, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pendent', pendingReturn: false, member: 'Tresoreria', notes: 'Factura pendent de pagament.', receiptImage: '' },
+  { id: 'MOV-003', date: '2026-10-31', type: 'ingres', concept: 'Recaptació Barra Principal - Nit de les Bèsties III', amount: 3842.50, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Tancament caixa barra nit.', receiptImage: '' },
+  { id: 'MOV-004', date: '2026-10-31', type: 'ingres', concept: 'Recaptació Barra Tarda - Nit de les Bèsties III', amount: 1420.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Torn tarda tabalada i cercavila.', receiptImage: '' },
+  { id: 'MOV-005', date: '2026-10-31', type: 'ingres', concept: 'Venda Tickets Entrepans Barra Nit Bèsties', amount: 420.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Planxa entrepans calents.', receiptImage: '' },
+  { id: 'MOV-006', date: '2026-10-31', type: 'ingres', concept: 'Venda Marxandatge - Nit de les Bèsties III', amount: 685.00, category: 'Marxandatge', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Samarretes i mocadors a plaça.', receiptImage: '' },
+  { id: 'MOV-007', date: '2026-10-31', type: 'despesa', concept: 'Pirotècnia Igual - Comanda Nit de les Bèsties', amount: 1845.50, category: 'Pirotècnia', act: 'Nit de les Bèsties III', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Carretilles, sortidors i traca final.', receiptImage: '' },
+  { id: 'MOV-008', date: '2026-10-31', type: 'despesa', concept: 'Reposició Begudes i Gel Barra Nit de les Bèsties', amount: 612.40, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Compra dissabte tarda.', receiptImage: '' },
+  { id: 'MOV-009', date: '2026-10-31', type: 'despesa', concept: 'Gels i Supermercat Nit de les Bèsties', amount: 114.85, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Llimones, gel i estris barra.', receiptImage: '' },
+  { id: 'MOV-010', date: '2026-10-31', type: 'despesa', concept: 'Ambulància Preventiva Nit de les Bèsties III', amount: 450.00, category: 'Seguretat', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Servei sanitari preventiu obligatori.', receiptImage: '' },
+  { id: 'MOV-011', date: '2026-10-31', type: 'despesa', concept: 'Sopar Colles Convidades Nit de les Bèsties', amount: 485.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Avituallament 85 membres colles.', receiptImage: '' },
+  { id: 'MOV-012', date: '2026-10-31', type: 'despesa', concept: 'Esmorzar Muntatge Escenari i Barra', amount: 76.40, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Equip muntatge matí.', receiptImage: '' },
+  { id: 'MOV-013', date: '2026-10-30', type: 'despesa', concept: 'Lloguer Equip de So i Llums Nit de les Bèsties', amount: 780.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sonorització plaça i il·luminació.', receiptImage: '' },
+  { id: 'MOV-014', date: '2026-10-30', type: 'despesa', concept: 'Fiança Lloguer Equip So (Recuperada)', amount: 200.00, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dipòsit inicial equip so.', receiptImage: '' },
+  { id: 'MOV-015', date: '2026-11-04', type: 'ingres', concept: 'Retorn Fiança Lloguer Equip So', amount: 200.00, category: 'Altres', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Devolució dipòsit material so.', receiptImage: '' },
+  { id: 'MOV-016', date: '2026-10-29', type: 'ingres', concept: 'Recaptació Guardioles Comerços Barri', amount: 185.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recollida 6 guardioles establiments.', receiptImage: '' },
+  { id: 'MOV-017', date: '2026-10-29', type: 'despesa', concept: 'Compra Cinta Balisar, Brides i Cinta Americana', amount: 64.20, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Senyalització recorregut foc.', receiptImage: '' },
+  { id: 'MOV-018', date: '2026-10-28', type: 'despesa', concept: 'Impremta Ràpida - Cartells i Polseres', amount: 182.47, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió cartells A2 i polseres.', receiptImage: '' },
+  { id: 'MOV-019', date: '2026-10-28', type: 'ingres', concept: 'Venda Bosses Tela Drac (5 uds)', amount: 25.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Tote bags serigrafiades.', receiptImage: '' },
+  { id: 'MOV-020', date: '2026-10-27', type: 'ingres', concept: 'Venda Dessuadores Infantil (4 uds)', amount: 75.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Talles infantils colla.', receiptImage: '' },
+  { id: 'MOV-021', date: '2026-10-26', type: 'ingres', concept: 'Venda Dessuadores Colla (8 uds)', amount: 200.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Comanda interna membres.', receiptImage: '' },
+  { id: 'MOV-022', date: '2026-10-25', type: 'despesa', concept: 'Ferreteria: Cargols, Pinces i Malla Drac', amount: 94.30, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Recanvis punts de foc.', receiptImage: '' },
+  { id: 'MOV-023', date: '2026-10-24', type: 'despesa', concept: 'Aigua i Refrescos Assaig General', amount: 38.60, category: 'Dietes i Colles', act: 'Nit de les Bèsties III', esdeveniment: 'Assaig General', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Assaig coreografia foc i tabals.', receiptImage: '' },
+  { id: 'MOV-024', date: '2026-10-22', type: 'despesa', concept: 'Piles, Llanterna Frontal i Walkie-Talkies', amount: 129.90, category: 'Material', act: 'Nit de les Bèsties III', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comunicació caps de colla.', receiptImage: '' },
+  { id: 'MOV-025', date: '2026-10-20', type: 'despesa', concept: 'Got Reutilitzable Serigrafiat (500 uds)', amount: 275.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Gots ecològics amb escut colla.', receiptImage: '' },
+  { id: 'MOV-026', date: '2026-10-18', type: 'ingres', concept: 'Patrocini Bar La Plaça', amount: 150.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Patrocini trobada tabals.', receiptImage: '' },
+  { id: 'MOV-027', date: '2026-10-15', type: 'despesa', concept: 'Taxa Ocupació Via Pública i Permisos Ajuntament', amount: 145.00, category: 'Gestió i Taxes', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Permís espectacle pirotècnic i barra.', receiptImage: '' },
+  { id: 'MOV-028', date: '2026-10-14', type: 'ingres', concept: 'Patrocini Taller Mecànic Vallès', amount: 250.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Col·laboració programa actes.', receiptImage: '' },
+  { id: 'MOV-029', date: '2026-10-10', type: 'ingres', concept: 'Patrocini Comerç Local - Forn de Pa Sant Jordi', amount: 300.00, category: 'Patrocinis', act: 'Nit de les Bèsties III', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Logotip cartell oficial.', receiptImage: '' },
+  { id: 'MOV-030', date: '2026-10-05', type: 'ingres', concept: 'Quota Nou Membre Alta Octubre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta portador.', receiptImage: '' },
+  { id: 'MOV-031', date: '2026-11-03', type: 'ingres', concept: 'Retorn Envàs Cascos Cerveceria', amount: 25.00, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Devolució caixes buides.', receiptImage: '' },
+  { id: 'MOV-032', date: '2026-11-01', type: 'despesa', concept: 'Distribuïdora Begudes Vallès - Barra', amount: 842.80, category: 'Barres', act: 'Nit de les Bèsties III', esdeveniment: 'Barra Nocturna', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Albarà begudes barra nocturna.', receiptImage: '' },
+  { id: 'MOV-033', date: '2026-11-07', type: 'ingres', concept: 'Actuació Correfoc Montcada i Reixac', amount: 1250.00, category: 'Actuacions', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Factura emesa a comissió festes.', receiptImage: '' },
+  { id: 'MOV-034', date: '2026-11-06', type: 'despesa', concept: 'Pirotècnia Correfoc Montcada i Reixac', amount: 640.00, category: 'Pirotècnia', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Material pirotècnic sortida.', receiptImage: '' },
+  { id: 'MOV-035', date: '2026-11-07', type: 'despesa', concept: 'Entrepans i Aigua Colla Correfoc Montcada', amount: 112.00, category: 'Dietes i Colles', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Avituallament post-correfoc.', receiptImage: '' },
+  { id: 'MOV-036', date: '2026-11-07', type: 'despesa', concept: 'Peatges Autopista Desplaçament Montcada', amount: 18.40, category: 'Transport', act: 'Correfoc Montcada i Reixac', esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Anada i tornada autopista.', receiptImage: '' },
+  { id: 'MOV-037', date: '2026-09-25', type: 'ingres', concept: 'Quotes Socis Colla (2n Semestre 2026)', amount: 920.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '23 membres actius x 40 €.', receiptImage: '' },
+  { id: 'MOV-038', date: '2026-09-30', type: 'despesa', concept: 'Comissions Bancàries Trimestrals (T1-T3 2026)', amount: 54.00, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Manteniment compte entitat.', receiptImage: '' },
+  { id: 'MOV-039', date: '2026-09-15', type: 'ingres', concept: 'Subvenció Ajuntament Cultura Popular 2026', amount: 2650.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Resolució subvenció entitats culturals.', receiptImage: '' },
+  { id: 'MOV-040', date: '2026-09-12', type: 'despesa', concept: 'Compra 4 Extintors Pols ABC + Revisió', amount: 198.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Normativa seguretat correfocs.', receiptImage: '' },
+  { id: 'MOV-041', date: '2026-09-08', type: 'ingres', concept: 'Quota Nou Membre Alta Setembre', amount: 40.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Alta secció tabalers.', receiptImage: '' },
+  { id: 'MOV-042', date: '2026-09-04', type: 'despesa', concept: 'Neteja i Bugaderia Roba Ignífuga Colla', amount: 95.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Rentat especial dessuadores foc.', receiptImage: '' },
+  { id: 'MOV-043', date: '2026-08-18', type: 'ingres', concept: 'Donatiu Col·laborador Anònim Festa Major', amount: 150.00, category: 'Patrocinis', act: "Festa Major d'Estiu", esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Aportació voluntària.', receiptImage: '' },
+  { id: 'MOV-044', date: '2026-08-17', type: 'ingres', concept: 'Venda Marxandatge Festa Major', amount: 410.50, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Samarretes edició estiu.', receiptImage: '' },
+  { id: 'MOV-045', date: '2026-08-16', type: 'ingres', concept: "Actuació Correfoc Festa Major d'Estiu", amount: 1850.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Caixet actuació central Festa Major.', receiptImage: '' },
+  { id: 'MOV-046', date: '2026-08-16', type: 'ingres', concept: 'Venda Xapes i Adhesius Colla', amount: 45.00, category: 'Marxandatge', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: 'Marxandatge petit.', receiptImage: '' },
+  { id: 'MOV-047', date: '2026-08-16', type: 'despesa', concept: 'Lloguer Furgoneta Transport Drac - Festa Major', amount: 245.00, category: 'Transport', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Furgoneta gran volum 2 dies.', receiptImage: '' },
+  { id: 'MOV-048', date: '2026-08-15', type: 'despesa', concept: 'Carbó i Estopa Encesa Caldera Drac', amount: 46.50, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Consumibles encesa.', receiptImage: '' },
+  { id: 'MOV-049', date: '2026-08-14', type: 'despesa', concept: "Pirotècnia Festa Major d'Estiu", amount: 1480.00, category: 'Pirotècnia', act: "Festa Major d'Estiu", esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Comanda pirotècnia homologada CE.', receiptImage: '' },
+  { id: 'MOV-050', date: '2026-07-20', type: 'despesa', concept: 'Compra Samarretes Colla Marxandatge (150 uds)', amount: 675.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Estampació serigrafia 3 tintes.', receiptImage: '' },
+  { id: 'MOV-051', date: '2026-07-10', type: 'despesa', concept: 'Compra Bossa Ignífuga Transport Pirotècnia', amount: 135.00, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Saca homologada ADR.', receiptImage: '' },
+  { id: 'MOV-052', date: '2026-07-05', type: 'ingres', concept: 'Taller Infantil Pintacares i Dracs', amount: 350.00, category: 'Actuacions', act: "Festa Major d'Estiu", esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Activitat familiar associació veïns.', receiptImage: '' },
+  { id: 'MOV-053', date: '2026-06-24', type: 'ingres', concept: 'Recaptació Barra Correfoc Sant Joan', amount: 1145.40, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Revetlla de Sant Joan.', receiptImage: '' },
+  { id: 'MOV-054', date: '2026-06-24', type: 'ingres', concept: 'Venda Mocadors Sant Joan', amount: 125.00, category: 'Marxandatge', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Comissió Marxandatge', notes: '25 mocadors venuts.', receiptImage: '' },
+  { id: 'MOV-055', date: '2026-06-23', type: 'despesa', concept: 'Reposició Begudes Barra Sant Joan', amount: 418.25, category: 'Barres', act: 'Correfoc de Sant Joan', esdeveniment: 'Barra Nocturna', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Comissió Barra', notes: 'Begudes, gots i gel revetlla.', receiptImage: '' },
+  { id: 'MOV-056', date: '2026-06-22', type: 'despesa', concept: 'Pirotècnia Correfoc de Sant Joan', amount: 1120.00, category: 'Pirotècnia', act: 'Correfoc de Sant Joan', esdeveniment: 'Correfoc Central', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors drac i carretilles.', receiptImage: '' },
+  { id: 'MOV-057', date: '2026-06-20', type: 'ingres', concept: 'Subvenció Diputació Material Pirotècnic', amount: 2200.00, category: 'Subvencions', act: 'Subvencions i Convenis', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Ajut específic cultura tradicional i foc.', receiptImage: '' },
+  { id: 'MOV-058', date: '2026-06-15', type: 'despesa', concept: 'Farmaciola Cremades i Primers Auxilis', amount: 88.75, category: 'Seguretat', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Apòsits hidrogel i sèrum fisiològic.', receiptImage: '' },
+  { id: 'MOV-059', date: '2026-06-11', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Serra', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant.', receiptImage: '' },
+  { id: 'MOV-060', date: '2026-06-08', type: 'despesa', concept: 'Taller Reparació Tambors i Baquetes Tabalers', amount: 215.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Pegats nous i baquetes fusta.', receiptImage: '' },
+  { id: 'MOV-061', date: '2026-05-29', type: 'ingres', concept: 'Actuació Cercavila Escola Bressol', amount: 250.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Taller Infantil de Foc', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila sense foc per infants.', receiptImage: '' },
+  { id: 'MOV-062', date: '2026-05-18', type: 'ingres', concept: 'Actuació Trobada de Bèsties de Foc', amount: 950.00, category: 'Actuacions', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Desplaçament i encesa conjunta.', receiptImage: '' },
+  { id: 'MOV-063', date: '2026-05-18', type: 'despesa', concept: 'Benzina Furgoneta Trobada de Bèsties', amount: 68.50, category: 'Transport', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repostatge anada i tornada.', receiptImage: '' },
+  { id: 'MOV-064', date: '2026-05-16', type: 'despesa', concept: 'Pirotècnia Trobada de Bèsties de Foc', amount: 890.00, category: 'Pirotècnia', act: 'Trobada de Bèsties de Foc', esdeveniment: 'Encesa de Lluïment', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Encesa lluïment bèsties.', receiptImage: '' },
+  { id: 'MOV-065', date: '2026-05-04', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Soler', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Bizum', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant.', receiptImage: '' },
+  { id: 'MOV-066', date: '2026-05-02', type: 'despesa', concept: 'Compra Mocadors Personalitzats Colla (200 uds)', amount: 360.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Mocadors cotó vermell i groc.', receiptImage: '' },
+  { id: 'MOV-067', date: '2026-04-22', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Puig', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant.', receiptImage: '' },
+  { id: 'MOV-068', date: '2026-04-20', type: 'ingres', concept: 'Quota Soci Col·laborador - Família Martí', amount: 30.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Quota anual simpatitzant.', receiptImage: '' },
+  { id: 'MOV-069', date: '2026-04-12', type: 'ingres', concept: 'Actuació Cercavila Fira Medieval', amount: 750.00, category: 'Actuacions', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Cercavila inaugural i cloenda.', receiptImage: '' },
+  { id: 'MOV-070', date: '2026-04-12', type: 'despesa', concept: 'Dietes Tabalers i Portadors Fira Medieval', amount: 135.00, category: 'Dietes i Colles', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Dinar grup actuació migdia.', receiptImage: '' },
+  { id: 'MOV-071', date: '2026-04-12', type: 'despesa', concept: 'Gasoil Furgoneta Fira Medieval', amount: 52.30, category: 'Transport', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Transport bèstia.', receiptImage: '' },
+  { id: 'MOV-072', date: '2026-04-11', type: 'despesa', concept: 'Pirotècnia Cercavila Fira Medieval', amount: 320.00, category: 'Pirotècnia', act: 'Fira Medieval', esdeveniment: 'Tabalada i Cercavila', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Sortidors freds i bengales.', receiptImage: '' },
+  { id: 'MOV-073', date: '2026-04-05', type: 'despesa', concept: 'Manteniment i Pintura Ignífuga Drac', amount: 430.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Repàs fibra de vidre i vernís ignífug.', receiptImage: '' },
+  { id: 'MOV-074', date: '2026-03-18', type: 'despesa', concept: 'Compra 12 Cascos i Ulleres Protecció Ignífuga', amount: 396.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Equipament EPI nous membres.', receiptImage: '' },
+  { id: 'MOV-075', date: '2026-03-10', type: 'ingres', concept: 'Quotes Socis Colla (1r Semestre 2026)', amount: 960.00, category: 'Quotes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '24 membres actius x 40 €.', receiptImage: '' },
+  { id: 'MOV-076', date: '2026-02-14', type: 'despesa', concept: 'Domini Web i Allotjament Anual Colla', amount: 48.40, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Targeta Colla', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Renovació anual domini.', receiptImage: '' },
+  { id: 'MOV-077', date: '2026-02-15', type: 'despesa', concept: 'Assegurança Responsabilitat Civil i Pirotècnia', amount: 520.00, category: 'Assegurances', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Rebut domiciliat', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Pòlissa anual obligatòria colla.', receiptImage: '' },
+  { id: 'MOV-078', date: '2026-01-20', type: 'despesa', concept: 'Còpies Claus Local Assaig', amount: 24.00, category: 'Material', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: '4 jocs de claus junta.', receiptImage: '' },
+  { id: 'MOV-079', date: '2025-12-31', type: 'ingres', concept: 'Saldo Inicial Traspassat Exercici 2025', amount: 234.17, category: 'Altres', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Tancament comptable 2025.', receiptImage: '' },
+  { id: 'MOV-080', date: '2025-12-30', type: 'despesa', concept: 'Ajust Quadratura Caixa 2025', amount: 439.14, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Transferència', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Regularització tancament 2025.', receiptImage: '' },
+  { id: 'MOV-081', date: '2025-12-20', type: 'ingres', concept: 'Venda Loteria de Nadal Colla (Liquidació)', amount: 480.00, category: 'Marxandatge', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Benefici participacions Nadal 2025.', receiptImage: '' },
+  { id: 'MOV-082', date: '2025-11-29', type: 'despesa', concept: 'Sopar Germanor Colla - Temporada 2025', amount: 380.00, category: 'Dietes i Colles', act: 'Gestió i Estructura Colla', esdeveniment: 'Sopar de Germanor', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Subvenció parcial sopar anual.', receiptImage: '' },
+  { id: 'MOV-083', date: '2025-11-15', type: 'despesa', concept: 'Material Oficina, Carpetes i Talonaris Rifa', amount: 42.15, category: 'Gestió i Taxes', act: 'Gestió i Estructura Colla', esdeveniment: 'Sense esdeveniment específic', paymentMethod: 'Caixa Efectiu', status: 'pagat', pendingReturn: false, member: 'Tresoreria', notes: 'Impressió talonaris Nadal 2025.', receiptImage: '' }
 ];
 
 const CATEGORIES_INGRES = ['Barres', 'Actuacions', 'Subvencions', 'Marxandatge', 'Quotes', 'Patrocinis', 'Altres'];
@@ -386,6 +382,397 @@ const formatDateShort = (iso?: string) => {
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+};
+
+const normalizeHeaderKey = (raw: string): string =>
+  String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+const parseSmartAmount = (raw: unknown): number => {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  let str = String(raw ?? '').trim();
+  if (!str) return 0;
+  let isNeg = false;
+  if (str.startsWith('(') && str.endsWith(')')) {
+    isNeg = true;
+    str = str.slice(1, -1);
+  }
+  str = str.replace(/[€$\s\u00A0A-Za-z]/g, '');
+  if (str.startsWith('-')) {
+    isNeg = true;
+    str = str.slice(1);
+  } else if (str.startsWith('+')) {
+    str = str.slice(1);
+  }
+  if (!str) return 0;
+  const lastComma = str.lastIndexOf(',');
+  const lastDot = str.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      str = str.replace(/\./g, '').replace(',', '.');
+    } else {
+      str = str.replace(/,/g, '');
+    }
+  } else if (lastComma !== -1) {
+    if (/^\d{1,3}(,\d{3})+$/.test(str)) {
+      str = str.replace(/,/g, '');
+    } else {
+      str = str.replace(',', '.');
+    }
+  } else if (lastDot !== -1) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(str)) {
+      str = str.replace(/\./g, '');
+    }
+  }
+  const num = parseFloat(str);
+  if (isNaN(num)) return 0;
+  return isNeg ? -Math.abs(num) : num;
+};
+
+const parseSmartDate = (raw: unknown): string => {
+  const str = String(raw ?? '').trim();
+  if (!str) return '';
+  // Data sèrie d'Excel (ex: 46333)
+  if (/^\d{5}(\.\d+)?$/.test(str)) {
+    const serial = Math.floor(parseFloat(str));
+    if (serial >= 25000 && serial <= 70000) {
+      const utcMs = Date.UTC(1899, 11, 30) + serial * 86400000;
+      return new Date(utcMs).toISOString().slice(0, 10);
+    }
+  }
+  // Format ISO YYYY-MM-DD o YYYY/MM/DD
+  const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, '0')}-${isoMatch[3].padStart(2, '0')}`;
+  }
+  // Format europeu DD/MM/YYYY, DD-MM-YYYY o DD/MM/YY
+  const euMatch = str.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+  if (euMatch) {
+    const year = euMatch[3].length === 2 ? `20${euMatch[3]}` : euMatch[3];
+    return `${year}-${euMatch[2].padStart(2, '0')}-${euMatch[1].padStart(2, '0')}`;
+  }
+  return '';
+};
+
+const colLettersToIndex = (ref: string): number => {
+  const letters = ref.replace(/[^A-Za-z]/g, '').toUpperCase();
+  let idx = 0;
+  for (let i = 0; i < letters.length; i++) {
+    idx = idx * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return Math.max(0, idx - 1);
+};
+
+/** Llegeix totes les fulles d'un fitxer Excel (.xlsx) sense dependències externes */
+const extractSheetsFromXlsx = async (buffer: ArrayBuffer): Promise<string[][][]> => {
+  const view = new DataView(buffer);
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0) {
+    throw new Error('Format .xls antic. Desa l’Excel com a .xlsx o .csv i torna-ho a provar.');
+  }
+  if (bytes.length < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+    throw new Error('El fitxer no té estructura vàlida d’Excel (.xlsx).');
+  }
+
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minOffset; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error('No s’ha pogut llegir l’índex intern de l’Excel (.xlsx).');
+  }
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  let cdOffset = view.getUint32(eocdOffset + 16, true);
+  const decoder = new TextDecoder('utf-8');
+  const entries = new Map<string, { method: number; compSize: number; localOffset: number }>();
+
+  for (let i = 0; i < cdCount; i++) {
+    if (cdOffset + 46 > bytes.length || view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const method = view.getUint16(cdOffset + 10, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localOffset = view.getUint32(cdOffset + 42, true);
+    const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    entries.set(name, { method, compSize, localOffset });
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  const readZipText = async (path: string): Promise<string | null> => {
+    const entry = entries.get(path);
+    if (!entry) return null;
+    const lh = entry.localOffset;
+    if (lh + 30 > bytes.length || view.getUint32(lh, true) !== 0x04034b50) return null;
+    const lhNameLen = view.getUint16(lh + 26, true);
+    const lhExtraLen = view.getUint16(lh + 28, true);
+    const dataStart = lh + 30 + lhNameLen + lhExtraLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + entry.compSize);
+    if (entry.method === 0) return decoder.decode(rawSlice);
+    if (entry.method === 8) {
+      if (typeof DecompressionStream === 'undefined') {
+        throw new Error('Aquest navegador no suporta .xlsx directe. Desa el fitxer com a CSV.');
+      }
+      const stream = new Blob([rawSlice]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return await new Response(stream).text();
+    }
+    return null;
+  };
+
+  const sharedStrings: string[] = [];
+  const ssXml = await readZipText('xl/sharedStrings.xml');
+  if (ssXml) {
+    const ssDoc = new DOMParser().parseFromString(ssXml, 'application/xml');
+    const siNodes = Array.from(ssDoc.getElementsByTagNameNS('*', 'si'));
+    siNodes.forEach((si) => {
+      const tNodes = Array.from(si.getElementsByTagNameNS('*', 't'));
+      sharedStrings.push(tNodes.map((t) => t.textContent || '').join(''));
+    });
+  }
+
+  const sheetPaths = Array.from(entries.keys())
+    .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k))
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+  const sheets: string[][][] = [];
+  for (const path of sheetPaths) {
+    const xml = await readZipText(path);
+    if (!xml) continue;
+    const docXml = new DOMParser().parseFromString(xml, 'application/xml');
+    const rowNodes = Array.from(docXml.getElementsByTagNameNS('*', 'row'));
+    const rows: string[][] = [];
+    rowNodes.forEach((rowNode) => {
+      const cells: string[] = [];
+      const cNodes = Array.from(rowNode.getElementsByTagNameNS('*', 'c'));
+      cNodes.forEach((cNode) => {
+        const ref = cNode.getAttribute('r') || '';
+        const colIdx = ref ? colLettersToIndex(ref) : cells.length;
+        const cellType = cNode.getAttribute('t') || '';
+        let val = '';
+        if (cellType === 's') {
+          const vNode = cNode.getElementsByTagNameNS('*', 'v')[0];
+          const idx = parseInt(vNode?.textContent || '', 10);
+          val = !isNaN(idx) && sharedStrings[idx] !== undefined ? sharedStrings[idx] : '';
+        } else if (cellType === 'inlineStr') {
+          const tNodes = Array.from(cNode.getElementsByTagNameNS('*', 't'));
+          val = tNodes.map((t) => t.textContent || '').join('');
+        } else {
+          const vNode = cNode.getElementsByTagNameNS('*', 'v')[0];
+          val = vNode?.textContent || '';
+        }
+        while (cells.length < colIdx) cells.push('');
+        cells[colIdx] = val.trim();
+      });
+      if (cells.some((c) => c !== '')) rows.push(cells);
+    });
+    if (rows.length > 0) sheets.push(rows);
+  }
+  return sheets;
+};
+
+/** Llegeix un CSV detectant UTF-8 / Windows-1252 i separador (; , o tab) */
+const extractRowsFromCsv = (buffer: ArrayBuffer): string[][] => {
+  let raw = new TextDecoder('utf-8').decode(buffer);
+  if (raw.includes('\uFFFD')) {
+    try {
+      raw = new TextDecoder('windows-1252').decode(buffer);
+    } catch {
+      // ignore fallback
+    }
+  }
+  raw = raw.replace(/^\uFEFF/, '');
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length === 0) return [];
+
+  const sample = lines.slice(0, 5).join('\n');
+  const countChar = (ch: string) => (sample.match(new RegExp(ch === '\t' ? '\t' : `\\${ch}`, 'g')) || []).length;
+  const semiCount = countChar(';');
+  const tabCount = countChar('\t');
+  const commaCount = countChar(',');
+  const sep = tabCount > semiCount && tabCount > commaCount ? '\t' : semiCount >= commaCount ? ';' : ',';
+
+  const parseLine = (line: string): string[] => {
+    const cols: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === sep && !inQuotes) {
+        cols.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    cols.push(cur.trim());
+    return cols;
+  };
+
+  return lines.map(parseLine).filter((r) => r.some((c) => c !== ''));
+};
+
+/** Mapeja automàticament qualsevol taula Excel/CSV a l'estructura de Moviments */
+const mapRowsToMovements = (rows: string[][]): Movement[] => {
+  if (!rows || rows.length < 2) return [];
+
+  const matchCol = (headers: string[], patterns: RegExp[], exclude: number[] = []): number => {
+    for (let i = 0; i < headers.length; i++) {
+      if (exclude.includes(i)) continue;
+      if (patterns.some((p) => p.test(headers[i]))) return i;
+    }
+    return -1;
+  };
+
+  let bestHeaderIdx = 0;
+  let bestScore = -1;
+  const scanLimit = Math.min(rows.length, 15);
+  for (let i = 0; i < scanLimit; i++) {
+    const norm = rows[i].map(normalizeHeaderKey);
+    let score = 0;
+    if (norm.some((h) => /^(data|fecha|date|dia)\b/.test(h))) score += 2;
+    if (norm.some((h) => /(concept|descrip|detall|moviment|partida|motiu)/.test(h))) score += 2;
+    if (norm.some((h) => /(import|quantitat|cantidad|ingres|despes|gasto|haber|debe|eur|valor|total)/.test(h))) score += 2;
+    if (norm.some((h) => /(categor|acte|acto|tipus|tipo|estat|estado|metode|metodo|pagament|compte|membre)/.test(h))) score += 1;
+    if (score > bestScore) {
+      bestScore = score;
+      bestHeaderIdx = i;
+    }
+  }
+
+  const headers = rows[bestHeaderIdx].map(normalizeHeaderKey);
+  const used: number[] = [];
+  const take = (patterns: RegExp[]) => {
+    const idx = matchCol(headers, patterns, used);
+    if (idx >= 0) used.push(idx);
+    return idx;
+  };
+
+  const idIdx = take([/^(id|codi|codigo|ref|referencia|num|n)$/]);
+  const dateIdx = take([/\b(data|fecha|date|dia)\b/]);
+  const conceptIdx = take([/(concept|descrip|detall|moviment|partida|motiu|asunto)/]);
+  const typeIdx = take([/\b(tipus|tipo|type|classe|clase|signe)\b/]);
+  const incomeIdx = take([/\b(ingres|ingressos|ingreso|ingresos|entrada|entrades|haber|cobrament)\b/]);
+  const expenseIdx = take([/\b(despesa|despeses|gasto|gastos|sortida|sortides|debe)\b/]);
+  const amountIdx = take([/(import|quantitat|cantidad|valor|eur|amount|net|subtotal|total)/]);
+  const categoryIdx = take([/(categor|rubrica|grup|grupo|seccio)/]);
+  const actIdx = take([/\b(acte|acto|projecte|proyecto|festa|campanya)\b/]);
+  const eventIdx = take([/(esdeveniment|evento|event|activitat|actividad)/]);
+  const returnIdx = take([/(retorn|retorno|devoluci|pendentretorn|avancat|adelantad|reembors)/]);
+  const statusIdx = take([/(estat|estado|status|situaci)/]);
+  const methodIdx = take([/(metode|metodo|pagament|pago|compte|cuenta|forma|via|caixa|banc|efectiu)/]);
+  const memberIdx = take([/(membre|miembro|persona|responsable|soci|socio|qui|quien|titular)/]);
+  const notesIdx = take([/(note|nota|observaci|comentari|info)/]);
+
+  const imported: Movement[] = [];
+  const fallbackDate = new Date().toISOString().slice(0, 10);
+
+  for (let r = bestHeaderIdx + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.every((c) => !String(c || '').trim())) continue;
+
+    const rawConcept = conceptIdx >= 0 ? (row[conceptIdx] || '').trim() : '';
+    if (/^(total|subtotal|saldo|balanc|balanç|resum|suma)\b/i.test(rawConcept)) continue;
+
+    let type: MovementType = 'despesa';
+    let amount = 0;
+
+    if (incomeIdx >= 0 || expenseIdx >= 0) {
+      const incVal = incomeIdx >= 0 ? Math.abs(parseSmartAmount(row[incomeIdx])) : 0;
+      const expVal = expenseIdx >= 0 ? Math.abs(parseSmartAmount(row[expenseIdx])) : 0;
+      if (incVal > 0 && expVal === 0) {
+        type = 'ingres';
+        amount = incVal;
+      } else if (expVal > 0) {
+        type = 'despesa';
+        amount = expVal;
+      } else if (amountIdx >= 0) {
+        const signed = parseSmartAmount(row[amountIdx]);
+        if (signed === 0) continue;
+        type = signed >= 0 ? 'ingres' : 'despesa';
+        amount = Math.abs(signed);
+      } else {
+        continue;
+      }
+    } else if (amountIdx >= 0) {
+      const signed = parseSmartAmount(row[amountIdx]);
+      if (signed === 0) continue;
+      if (typeIdx >= 0 && row[typeIdx]) {
+        const tNorm = normalizeHeaderKey(row[typeIdx]);
+        if (tNorm.includes('ingr') || tNorm.includes('entr') || tNorm === '+' || tNorm === 'i') {
+          type = 'ingres';
+        } else if (tNorm.includes('desp') || tNorm.includes('gast') || tNorm.includes('sort') || tNorm === '-' || tNorm === 'd') {
+          type = 'despesa';
+        } else {
+          type = signed >= 0 ? 'ingres' : 'despesa';
+        }
+      } else {
+        type = signed >= 0 ? 'ingres' : 'despesa';
+      }
+      amount = Math.abs(signed);
+    } else {
+      // Fallback posicional si no hi ha capçaleres estàndard
+      const numericCell = row.find((c) => /[0-9]/.test(c) && !parseSmartDate(c) && parseSmartAmount(c) !== 0);
+      if (!numericCell) continue;
+      const signed = parseSmartAmount(numericCell);
+      type = signed >= 0 ? 'ingres' : 'despesa';
+      amount = Math.abs(signed);
+    }
+
+    if (amount <= 0) continue;
+
+    const parsedDate = dateIdx >= 0 ? parseSmartDate(row[dateIdx]) : '';
+    const date = parsedDate || row.map(parseSmartDate).find(Boolean) || fallbackDate;
+    const category = (categoryIdx >= 0 ? row[categoryIdx] : '').trim() || (type === 'ingres' ? 'Barres' : 'Altres');
+    const act = (actIdx >= 0 ? row[actIdx] : '').trim() || 'Gestió i Estructura Colla';
+    const esdeveniment = (eventIdx >= 0 ? row[eventIdx] : '').trim() || 'Sense esdeveniment específic';
+    const paymentMethod = (methodIdx >= 0 ? row[methodIdx] : '').trim() || 'Transferència';
+    const statusNorm = normalizeHeaderKey(statusIdx >= 0 ? row[statusIdx] : '');
+    const status: MovementStatus = type === 'despesa' && statusNorm.includes('pend') ? 'pendent' : 'pagat';
+    const returnNorm = normalizeHeaderKey(returnIdx >= 0 ? row[returnIdx] : '');
+    const pendingReturn =
+      type === 'despesa' &&
+      (returnNorm === 'si' || returnNorm === 'true' || returnNorm === '1' || returnNorm.includes('pend') || returnNorm.includes('retorn'));
+    const member = (memberIdx >= 0 ? row[memberIdx] : '').trim() || 'Tresoreria';
+    const notes = (notesIdx >= 0 ? row[notesIdx] : '').trim();
+    const concept = rawConcept || category || act || `Moviment ${imported.length + 1}`;
+    const rawId = idIdx >= 0 ? (row[idIdx] || '').trim() : '';
+    const id = rawId || `MOV-${String(imported.length + 1).padStart(3, '0')}`;
+
+    imported.push({
+      id,
+      date,
+      type,
+      concept,
+      amount: Math.round(amount * 100) / 100,
+      category,
+      act,
+      esdeveniment,
+      paymentMethod,
+      status,
+      pendingReturn,
+      member,
+      notes,
+      receiptImage: ''
+    });
+  }
+
+  return imported;
 };
 
 const compressReceiptImage = (file: File): Promise<string> =>
@@ -1754,10 +2141,131 @@ export default function App() {
     showToast('Còpia integral (.json) descarregada');
   };
 
+  /** Puja moviments i actes a Firestore en lots segurs de màxim 400 operacions */
+  const replaceCloudDataInBatches = async (newMovs: Movement[], newActs?: ActProject[]) => {
+    if (!dbRef.current) return;
+    const movCol = collection(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements');
+    const existingSnap = await getDocs(movCol);
+    const ops: Array<{ kind: 'delete' | 'set'; ref: any; data?: any }> = [];
+    existingSnap.docs.forEach((d) => ops.push({ kind: 'delete', ref: d.ref }));
+    newMovs.forEach((m) => {
+      ops.push({
+        kind: 'set',
+        ref: doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', m.id),
+        data: m
+      });
+    });
+    if (newActs && newActs.length > 0) {
+      newActs.forEach((a) => {
+        ops.push({
+          kind: 'set',
+          ref: doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'acts', a.id),
+          data: a
+        });
+      });
+    }
+    const CHUNK_SIZE = 400;
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(dbRef.current);
+      ops.slice(i, i + CHUNK_SIZE).forEach((op) => {
+        if (op.kind === 'delete') batch.delete(op.ref);
+        else batch.set(op.ref, op.data);
+      });
+      await batch.commit();
+    }
+  };
+
+  /** Processa tant fitxers Excel (.xlsx) com .csv i actualitza local + Firebase */
+  const processSpreadsheetFile = async (file: File) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      const lowerName = file.name.toLowerCase();
+      let imported: Movement[] = [];
+
+      if (lowerName.endsWith('.xlsx') || (buffer.byteLength >= 2 && new Uint8Array(buffer)[0] === 0x50 && new Uint8Array(buffer)[1] === 0x4b)) {
+        const sheets = await extractSheetsFromXlsx(buffer);
+        for (const sheetRows of sheets) {
+          const candidate = mapRowsToMovements(sheetRows);
+          if (candidate.length > imported.length) {
+            imported = candidate;
+          }
+        }
+      } else {
+        const csvRows = extractRowsFromCsv(buffer);
+        imported = mapRowsToMovements(csvRows);
+      }
+
+      if (imported.length === 0) {
+        showToast('No s’han trobat files amb Concepte i Import vàlids al fitxer');
+        return;
+      }
+
+      // Garanteix IDs únics per evitar col·lisions a Firestore
+      const seenIds = new Set<string>();
+      const uniqueMovs = imported.map((m, idx) => {
+        let finalId = m.id;
+        if (!finalId || seenIds.has(finalId)) {
+          finalId = `MOV-${String(idx + 1).padStart(3, '0')}`;
+          while (seenIds.has(finalId)) finalId = `MOV-${idx + 1}-${Date.now()}`;
+        }
+        seenIds.add(finalId);
+        return { ...m, id: finalId };
+      });
+
+      // Afegeix actes nous detectats a l'Excel si no existien
+      const existingActNames = new Set(acts.map((a) => a.name.toLowerCase()));
+      const newActsToAdd: ActProject[] = [];
+      uniqueMovs.forEach((m) => {
+        if (m.act && !existingActNames.has(m.act.toLowerCase())) {
+          existingActNames.add(m.act.toLowerCase());
+          newActsToAdd.push({
+            id: `act-${Date.now()}-${newActsToAdd.length}`,
+            name: m.act,
+            date: m.date,
+            budget: 0,
+            status: 'Actiu',
+            description: 'Acte importat des d’Excel / CSV'
+          });
+        }
+      });
+
+      const mergedActs = newActsToAdd.length > 0 ? [...newActsToAdd, ...acts] : acts;
+      setMovements(uniqueMovs);
+      if (newActsToAdd.length > 0) setActs(mergedActs);
+      try {
+        localStorage.setItem(STORAGE_KEY_MOVEMENTS, JSON.stringify(uniqueMovs));
+        if (newActsToAdd.length > 0) localStorage.setItem(STORAGE_KEY_ACTS, JSON.stringify(mergedActs));
+      } catch {
+        // ignore
+      }
+
+      if (dbRef.current) {
+        try {
+          await replaceCloudDataInBatches(uniqueMovs, newActsToAdd);
+          showToast(`Importats i sincronitzats ${uniqueMovs.length} moviments!`);
+        } catch (cloudErr) {
+          console.error('Error sincronitzant importació al núvol:', cloudErr);
+          showToast(`Importats ${uniqueMovs.length} moviments en local (error de xarxa a Firebase)`);
+        }
+      } else {
+        showToast(`Importats ${uniqueMovs.length} moviments correctament!`);
+      }
+    } catch (err: any) {
+      console.error('Error important full de càlcul:', err);
+      showToast(err?.message || 'No s’ha pogut llegir el fitxer Excel/CSV');
+    }
+  };
+
   const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     requireEditPermission(() => {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls') || lower.endsWith('.csv')) {
+        void processSpreadsheetFile(file);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async (ev: ProgressEvent<FileReader>) => {
         try {
@@ -1767,26 +2275,54 @@ export default function App() {
             if (Array.isArray(parsed.acts)) setActs(parsed.acts);
             if (Array.isArray(parsed.events)) setEventsList(parsed.events);
             if (dbRef.current) {
-              const batch = writeBatch(dbRef.current);
-              parsed.movements.forEach((m: any) => {
-                batch.set(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'movements', m.id), m);
-              });
-              if (Array.isArray(parsed.acts)) {
-                parsed.acts.forEach((a: any) => {
-                  batch.set(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'acts', a.id), a);
-                });
-              }
-              await batch.commit();
+              await replaceCloudDataInBatches(parsed.movements, Array.isArray(parsed.acts) ? parsed.acts : []);
             }
             showToast(`Restaurats ${parsed.movements.length} moviments correctament`);
           } else {
             showToast('El fitxer JSON no té el format vàlid');
           }
         } catch {
-          showToast('Error llegint el fitxer de còpia');
+          showToast('Error llegint el fitxer .json (si és un Excel/CSV, usa «Importar Excel»)');
         }
       };
       reader.readAsText(file);
+    });
+  };
+
+  /** Substitueix tots els moviments locals i de Firebase pels 83 oficials de l'Excel */
+  const handleSyncOfficialExcelToCloud = () => {
+    requireEditPermission(async () => {
+      setMovements(INITIAL_MOVEMENTS);
+      setActs(INITIAL_ACTS);
+      setEventsList(INITIAL_EVENTS);
+      try {
+        localStorage.setItem(STORAGE_KEY_MOVEMENTS, JSON.stringify(INITIAL_MOVEMENTS));
+        localStorage.setItem(STORAGE_KEY_ACTS, JSON.stringify(INITIAL_ACTS));
+        localStorage.setItem(STORAGE_KEY_EVENTS, JSON.stringify(INITIAL_EVENTS));
+      } catch {
+        // ignore
+      }
+      if (dbRef.current) {
+        try {
+          await replaceCloudDataInBatches(INITIAL_MOVEMENTS, INITIAL_ACTS);
+          showToast('83 moviments oficials sincronitzats al Núvol!');
+        } catch (err) {
+          console.error('Error sincronitzant Excel oficial:', err);
+          showToast('Actualitzat en local (revisa permisos de Firebase)');
+        }
+      } else {
+        showToast('83 moviments oficials carregats correctament!');
+      }
+    });
+  };
+
+  /** Importa un fitxer Excel (.xlsx) o .csv i sincronitza al núvol */
+  const handleImportCSV = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    requireEditPermission(() => {
+      void processSpreadsheetFile(file);
     });
   };
 
@@ -2546,7 +3082,7 @@ export default function App() {
                           setSelectedMovement(item);
                         }
                       }}
-                      className="rounded-2xl border border-amber-400/35 hover:border-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer"
+                      className="rounded-2xl border border-amber-400/35 hover:border-amber-300 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
@@ -2569,10 +3105,9 @@ export default function App() {
                               e.stopPropagation();
                               setSelectedMovement(item);
                             }}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${theme.pill} hover:border-amber-300`}
-                            title="Veure fitxa del moviment"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-amber-400`}
                           >
-                            <Eye className="w-3.5 h-3.5 text-amber-400" />
+                            <Eye className="w-3.5 h-3.5" />
                             <span>Veure</span>
                           </button>
                           <button
@@ -2602,7 +3137,7 @@ export default function App() {
                           setSelectedMovement(item);
                         }
                       }}
-                      className="rounded-2xl border border-rose-400/35 hover:border-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer"
+                      className="rounded-2xl border border-rose-400/35 hover:border-rose-300 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
@@ -2625,10 +3160,9 @@ export default function App() {
                               e.stopPropagation();
                               setSelectedMovement(item);
                             }}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${theme.pill} hover:border-rose-300`}
-                            title="Veure fitxa del moviment"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-rose-400`}
                           >
-                            <Eye className="w-3.5 h-3.5 text-rose-400" />
+                            <Eye className="w-3.5 h-3.5" />
                             <span>Veure</span>
                           </button>
                           <button
@@ -2704,7 +3238,7 @@ export default function App() {
           )}
 
           {/* ================================================================ */}
-          {/* VISTA 2: CENTRE DE CONTROL FINTECH (4 CAIXES KPI CLICABLES)      */}
+          {/* VISTA 2: CENTRE DE CONTROL FINTECH (DESGLÒS EN 1 CLIC + GRÀFICS) */}
           {/* ================================================================ */}
           {activeTab === 'control' && (
             <div key="control" className="space-y-6 animate-view-enter">
@@ -2712,7 +3246,7 @@ export default function App() {
                 <div>
                   <h1 className="font-display text-2xl sm:text-3xl font-black">Centre de Control Econòmic</h1>
                   <p className={`text-xs sm:text-sm ${theme.muted}`}>
-                    Prem qualsevol caixa KPI per obrir el desglòs exacte de partides i moviments ({selectedYear})
+                    Prem qualsevol caixa KPI per inspeccionar-ne el desglòs exacte en 1 clic ({selectedYear})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -2735,6 +3269,7 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 4 CAIXES KPI CLICABLES I ACCESSIBLES PER TECLAT */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div
                   role="button"
@@ -2746,21 +3281,22 @@ export default function App() {
                       setActiveKpiBreakdown('saldo');
                     }
                   }}
-                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 ${theme.card} ${theme.cardHover}`}
+                  aria-label="Obrir desglòs de Saldo Net Caixa"
+                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 group ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-yellow-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Saldo Net Caixa</span>
                     <Wallet className="w-4 h-4 text-yellow-400" />
                   </div>
-                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${theme.accentText}`}>
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.saldo < 0 ? 'text-rose-400' : theme.accentText}`}>
                     {formatEUR(stats.saldo)}
                   </div>
                   <div className={`text-[11px] mt-1 num-tabular ${theme.muted}`}>
                     Efectiu: {formatEUR(stats.efectiu)} · Banc: {formatEUR(stats.banc)}
                   </div>
-                  <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold mt-2.5 group-hover:translate-x-0.5 transition-transform ${theme.accentText}`}>
-                    <span>Obrir desglòs complet</span>
+                  <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold mt-3 group-hover:underline ${theme.accentText}`}>
+                    <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
                 </div>
@@ -2775,7 +3311,8 @@ export default function App() {
                       setActiveKpiBreakdown('ingressos');
                     }
                   }}
-                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${theme.card} hover:border-emerald-400/50 hover:-translate-y-0.5`}
+                  aria-label="Obrir desglòs d'Ingressos Totals"
+                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 group ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
@@ -2786,8 +3323,8 @@ export default function App() {
                     {formatEUR(stats.ingressos)}
                   </div>
                   <div className={`text-[11px] mt-1 ${theme.muted}`}>Barres, actuacions i subvencions</div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
-                    <span>Veure desglòs d’ingressos</span>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400 mt-3 group-hover:underline">
+                    <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
                 </div>
@@ -2802,7 +3339,8 @@ export default function App() {
                       setActiveKpiBreakdown('despeses');
                     }
                   }}
-                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 ${theme.card} hover:border-rose-400/50 hover:-translate-y-0.5`}
+                  aria-label="Obrir desglòs de Despeses Totals"
+                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 group ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
@@ -2812,9 +3350,11 @@ export default function App() {
                   <div className="font-display text-2xl font-black text-rose-400 num-tabular mt-2">
                     {formatNegEUR(stats.despeses)}
                   </div>
-                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Inclou {formatNegEUR(stats.facturesPendentsTotal)} pendents</div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
-                    <span>Veure desglòs de despeses</span>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>
+                    Inclou {formatNegEUR(stats.facturesPendentsTotal)} pendents
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-400 mt-3 group-hover:underline">
+                    <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
                 </div>
@@ -2829,19 +3369,22 @@ export default function App() {
                       setActiveKpiBreakdown('banc');
                     }
                   }}
-                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${theme.card} hover:border-sky-400/50 hover:-translate-y-0.5`}
+                  aria-label="Obrir desglòs de Compte Bancari Real Avui"
+                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 group ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Compte Bancari Real Avui</span>
                     <ShieldCheck className="w-4 h-4 text-sky-400" />
                   </div>
-                  <div className="font-display text-2xl font-black text-sky-400 num-tabular mt-2">
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.banc < 0 ? 'text-rose-400' : 'text-sky-400'}`}>
                     {formatEUR(stats.banc)}
                   </div>
-                  <div className={`text-[11px] mt-1 ${theme.muted}`}>Abans de liquidar {formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents</div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-400 mt-2.5 group-hover:translate-x-0.5 transition-transform">
-                    <span>Veure desglòs bancari</span>
+                  <div className={`text-[11px] mt-1 ${theme.muted}`}>
+                    Abans de liquidar {formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents
+                  </div>
+                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-400 mt-3 group-hover:underline">
+                    <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
                 </div>
@@ -2874,7 +3417,9 @@ export default function App() {
                         <YAxis stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
                         <Tooltip
                           cursor={{ fill: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                          formatter={(value: any, name: any) => (name === 'Despeses' ? formatNegEUR(value) : formatEUR(value))}
+                          formatter={(value: any, name: any) =>
+                            name === 'Despeses' ? formatNegEUR(value) : formatEUR(value)
+                          }
                           labelStyle={{
                             color: darkMode ? '#facc15' : '#14200f',
                             fontWeight: 800,
@@ -2964,7 +3509,7 @@ export default function App() {
                           />
                           <span className="truncate font-semibold">{cat.name}</span>
                         </div>
-                        <span className="font-bold text-rose-400 num-tabular shrink-0">
+                        <span className="font-bold text-rose-400 num-tabular shrink-0 opacity-90">
                           {formatNegEUR(cat.value)}
                         </span>
                       </div>
@@ -2976,7 +3521,7 @@ export default function App() {
           )}
 
           {/* ================================================================ */}
-          {/* VISTA 3: LLIBRE DE MOVIMENTS (AMB BALANÇ / TOTAL FILTRAT DINÀMIC) */}
+          {/* VISTA 3: LLIBRE DE MOVIMENTS                                     */}
           {/* ================================================================ */}
           {activeTab === 'moviments' && (
             <div key="moviments" className="space-y-5 animate-view-enter">
@@ -2987,7 +3532,20 @@ export default function App() {
                     Mostrant {filteredMovementsList.length} de {yearFilteredMovements.length} registres ({selectedYear})
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+                    title="Importar fitxer Excel (.xlsx) o .csv"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-400 rotate-180" />
+                    <span>Importar Excel / CSV</span>
+                    <input
+                      type="file"
+                      accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                      onChange={handleImportCSV}
+                      className="hidden"
+                    />
+                  </label>
                   <button
                     type="button"
                     onClick={handleExportCSV}
@@ -3755,6 +4313,24 @@ export default function App() {
                       Restaurar .json
                       <input type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
                     </label>
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <label className={`flex-1 py-2 px-3 rounded-xl border text-center font-bold text-xs cursor-pointer transition ${theme.pill} hover:border-yellow-400`}>
+                      Importar Excel (.xlsx / .csv)
+                      <input
+                        type="file"
+                        accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        onChange={handleImportCSV}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSyncOfficialExcelToCloud}
+                      className="flex-1 py-2 px-3 rounded-xl bg-yellow-400/20 hover:bg-yellow-400/30 border border-yellow-400/40 text-yellow-300 font-extrabold text-xs transition cursor-pointer"
+                    >
+                      Carregar 83 oficials
+                    </button>
                   </div>
                 </div>
 
@@ -5059,13 +5635,22 @@ export default function App() {
                 placeholder={`apiKey: "AIzaSy...",\nauthDomain: "el-tresor-del-drac.firebaseapp.com",\nprojectId: "el-tresor-del-drac",\nstorageBucket: "...",\nmessagingSenderId: "...",\nappId: "..."`}
                 className={`w-full p-3 rounded-xl border font-mono text-[11px] outline-none ${theme.input}`}
               />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setShowCloudModal(false)} className={`px-4 py-2 rounded-xl border font-bold ${theme.pill}`}>
-                  Tancar
+              <div className="flex flex-wrap justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSyncOfficialExcelToCloud}
+                  className="px-4 py-2 rounded-xl bg-yellow-400/20 hover:bg-yellow-400/30 border border-yellow-400/40 text-yellow-300 font-extrabold cursor-pointer"
+                >
+                  Carregar 83 moviments oficials al Núvol
                 </button>
-                <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-[#091107] font-extrabold">
-                  Connectar Núvol
-                </button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setShowCloudModal(false)} className={`px-4 py-2 rounded-xl border font-bold ${theme.pill}`}>
+                    Tancar
+                  </button>
+                  <button type="submit" className="px-5 py-2 rounded-xl bg-emerald-500 text-[#091107] font-extrabold">
+                    Connectar Núvol
+                  </button>
+                </div>
               </div>
             </form>
           </div>
