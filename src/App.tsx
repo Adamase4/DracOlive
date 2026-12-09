@@ -12,6 +12,9 @@ import {
   Compass,
   Smartphone,
   ArrowUpRight,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
   AlertTriangle,
   CheckCircle2,
   Clock,
@@ -103,6 +106,8 @@ const STORAGE_KEY_PIN_UNLOCKED = 'tresor_drac_pin_unlocked_v2';
 type MovementType = 'ingres' | 'despesa';
 type MovementStatus = 'pagat' | 'pendent';
 type KpiBreakdownKey = 'saldo' | 'ingressos' | 'despeses' | 'banc';
+type SortColumn = 'date' | 'concept' | 'act' | 'status' | 'amount';
+type SortDirection = 'asc' | 'desc';
 
 interface Movement {
   id: string;
@@ -369,6 +374,12 @@ const formatEUR = (val: number | string) => {
     maximumFractionDigits: 2
   }).format(Math.abs(num));
   return `${num < 0 ? '-' : ''}${formatted} €`;
+};
+
+/** Formata imports d'entrada / ingrés amb el signe "+" visible */
+const formatPosEUR = (val: number | string) => {
+  const num = Math.abs(Number(val) || 0);
+  return num > 0 ? `+${formatEUR(num)}` : formatEUR(0);
 };
 
 /** Formata imports de sortida / despesa / pendent amb el signe "-" visible */
@@ -858,6 +869,8 @@ export default function App() {
   // Estats reactius de cerca, filtres, desglòs KPI i inspecció des del Radar
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeFilters, setActiveFilters] = useState<MovementFilters>(DEFAULT_FILTERS);
+  const [sortColumn, setSortColumn] = useState<SortColumn>('date');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [activeKpiBreakdown, setActiveKpiBreakdown] = useState<KpiBreakdownKey | null>(null);
   const [selectedMovement, setSelectedMovement] = useState<Movement | null>(null);
   const [receiptLoadError, setReceiptLoadError] = useState<boolean>(false);
@@ -1814,6 +1827,44 @@ export default function App() {
     });
   }, [yearFilteredMovements, activeFilters, sanitizedSearch]);
 
+  const handleSortColumn = (col: SortColumn) => {
+    if (sortColumn === col) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortColumn(col);
+      setSortDirection(col === 'date' || col === 'amount' ? 'desc' : 'asc');
+    }
+  };
+
+  const sortedMovementsList = useMemo<Movement[]>(() => {
+    const getStatusLabel = (m: Movement) =>
+      m.pendingReturn ? 'Retornar' : m.status === 'pendent' ? 'Pendent pagar' : 'Liquidat';
+
+    const list = [...filteredMovementsList];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (sortColumn === 'date') {
+        cmp = (a.date || '').localeCompare(b.date || '');
+      } else if (sortColumn === 'concept') {
+        cmp = (a.concept || '').localeCompare(b.concept || '', 'ca', { sensitivity: 'base' });
+      } else if (sortColumn === 'act') {
+        cmp = (a.act || '').localeCompare(b.act || '', 'ca', { sensitivity: 'base' });
+      } else if (sortColumn === 'status') {
+        cmp = getStatusLabel(a).localeCompare(getStatusLabel(b), 'ca', { sensitivity: 'base' });
+      } else if (sortColumn === 'amount') {
+        const signedA = a.type === 'ingres' ? Number(a.amount) || 0 : -(Number(a.amount) || 0);
+        const signedB = b.type === 'ingres' ? Number(b.amount) || 0 : -(Number(b.amount) || 0);
+        cmp = signedA - signedB;
+      }
+
+      if (cmp !== 0) {
+        return sortDirection === 'asc' ? cmp : -cmp;
+      }
+      return (b.date || '').localeCompare(a.date || '');
+    });
+    return list;
+  }, [filteredMovementsList, sortColumn, sortDirection]);
+
   const hasActiveMovFilters = useMemo<boolean>(() => {
     return (
       Boolean(sanitizedSearch) ||
@@ -2105,7 +2156,7 @@ export default function App() {
       `🐉 *EL TRESOR DEL DRAC — RESUM TRESORERIA (${selectedYear})*`,
       `💰 Saldo net disponible: *${formatEUR(stats.saldo)}*`,
       `   • Efectiu en mà: ${formatEUR(stats.efectiu)} | Compte Bancari: ${formatEUR(stats.banc)}`,
-      `📈 Ingressos: ${formatEUR(stats.ingressos)} | 📉 Despeses: ${formatNegEUR(stats.despeses)}`,
+      `📈 Ingressos: ${formatPosEUR(stats.ingressos)} | 📉 Despeses: ${formatNegEUR(stats.despeses)}`,
       ``,
       `⚡ *RADAR D'ATENCIÓ IMMEDIATA:*`,
       `• Retorns pendents a membres: *${formatNegEUR(stats.retornsPendentsTotal)}*`,
@@ -2328,7 +2379,7 @@ export default function App() {
 
   const handleExportCSV = () => {
     const headers = ['Data', 'Tipus', 'Concepte', 'Import', 'Categoria', 'Acte', 'Esdeveniment', 'MetodePagament', 'Estat', 'PendentRetorn', 'Membre', 'Notes'];
-    const rows = filteredMovementsList.map((m) =>
+    const rows = sortedMovementsList.map((m) =>
       [
         m.date,
         m.type,
@@ -2398,7 +2449,9 @@ export default function App() {
         header: 'bg-[#070f06]/80 border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.55)]',
         pill: 'bg-white/[0.05] border-white/[0.11] text-white/90 backdrop-blur-md',
         divider: 'border-white/10',
-        accentText: 'text-yellow-400'
+        accentText: 'text-yellow-400',
+        incomeText: 'text-green-400',
+        expenseText: 'text-red-400'
       }
     : {
         bg: 'bg-[#f2f6f0] text-[#14200f]',
@@ -2410,7 +2463,9 @@ export default function App() {
         header: 'bg-white/85 border-[#dce6d7] shadow-sm',
         pill: 'bg-[#ebf2e8] border-[#cfe0c9] text-[#14200f]',
         divider: 'border-[#dce6d7]',
-        accentText: 'text-amber-700'
+        accentText: 'text-amber-700',
+        incomeText: 'text-green-600',
+        expenseText: 'text-red-600'
       };
 
   const pendingTotalCount = stats.retornsList.length + stats.facturesList.length;
@@ -2469,9 +2524,11 @@ export default function App() {
           display: block !important;
           font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
         }
+        h1, h2 {
+          color: inherit;
+        }
         h1, h2, h3, h4, .font-display {
           font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
-          color: inherit;
         }
         .num-tabular {
           font-variant-numeric: tabular-nums;
@@ -2485,7 +2542,7 @@ export default function App() {
         }
         @media print {
           .no-print { display: none !important; }
-          body, #root, div {
+          body, #root {
             background: #ffffff !important;
             color: #111827 !important;
             box-shadow: none !important;
@@ -2942,14 +2999,14 @@ export default function App() {
                       <div className="grid grid-cols-2 gap-3">
                         <div
                           onClick={() => openMovementsBreakdown({ type: 'ingres' })}
-                          className="rounded-2xl border border-emerald-400/30 hover:border-emerald-300 bg-gradient-to-b from-emerald-500/15 to-emerald-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
+                          className="rounded-2xl border border-green-400/35 hover:border-green-300 bg-gradient-to-b from-green-500/15 to-green-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-emerald-300/90">Ingressos</span>
-                            <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                            <span className="text-xs font-semibold text-green-300/90">Ingressos</span>
+                            <TrendingUp className="w-3.5 h-3.5 text-green-400" />
                           </div>
-                          <div className="font-display text-base sm:text-lg font-black text-emerald-300 num-tabular mt-0.5">
-                            {formatEUR(stats.ingressos)}
+                          <div className="font-display text-base sm:text-lg font-black text-green-400 num-tabular mt-0.5">
+                            {formatPosEUR(stats.ingressos)}
                           </div>
                           <div className="h-9 w-full mt-1.5 -mx-1">
                             <ResponsiveContainer width="100%" height="100%">
@@ -2975,13 +3032,13 @@ export default function App() {
 
                         <div
                           onClick={() => openMovementsBreakdown({ type: 'despesa' })}
-                          className="rounded-2xl border border-rose-400/30 hover:border-rose-300 bg-gradient-to-b from-rose-500/15 to-rose-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
+                          className="rounded-2xl border border-red-400/35 hover:border-red-300 bg-gradient-to-b from-red-500/15 to-red-500/[0.04] p-3.5 relative overflow-hidden cursor-pointer transition"
                         >
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-rose-300/90">Despeses</span>
-                            <TrendingDown className="w-3.5 h-3.5 text-rose-400" />
+                            <span className="text-xs font-semibold text-red-300/90">Despeses</span>
+                            <TrendingDown className="w-3.5 h-3.5 text-red-400" />
                           </div>
-                          <div className="font-display text-base sm:text-lg font-black text-rose-300 num-tabular mt-0.5">
+                          <div className="font-display text-base sm:text-lg font-black text-red-400 num-tabular mt-0.5">
                             {formatNegEUR(stats.despeses)}
                           </div>
                           <div className="h-9 w-full mt-1.5 -mx-1">
@@ -3035,8 +3092,8 @@ export default function App() {
                     <span
                       className={`px-3 py-1.5 rounded-full border text-xs font-extrabold num-tabular ${
                         darkMode
-                          ? 'bg-yellow-400/15 border-yellow-400/35 text-yellow-300'
-                          : 'bg-amber-500/15 border-amber-500/35 text-amber-800'
+                          ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                          : 'bg-red-500/15 border-red-500/35 text-red-600'
                       }`}
                     >
                       Retorns: {formatNegEUR(stats.retornsPendentsTotal)}
@@ -3044,8 +3101,8 @@ export default function App() {
                     <span
                       className={`px-3 py-1.5 rounded-full border text-xs font-extrabold num-tabular ${
                         darkMode
-                          ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
-                          : 'bg-rose-500/15 border-rose-500/35 text-rose-700'
+                          ? 'bg-red-500/15 border-red-500/35 text-red-400'
+                          : 'bg-red-500/15 border-red-500/35 text-red-600'
                       }`}
                     >
                       Per pagar: {formatNegEUR(stats.facturesPendentsTotal)}
@@ -3082,7 +3139,7 @@ export default function App() {
                           setSelectedMovement(item);
                         }
                       }}
-                      className="rounded-2xl border border-amber-400/35 hover:border-amber-300 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+                      className="rounded-2xl border border-amber-400/35 hover:border-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 bg-gradient-to-r from-amber-500/12 via-amber-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer hover:-translate-y-0.5"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
@@ -3095,7 +3152,7 @@ export default function App() {
                         </div>
                       </div>
                       <div className="text-right shrink-0 space-y-1.5">
-                        <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-amber-300' : 'text-amber-700'}`}>
+                        <div className={`font-display font-black text-lg num-tabular ${theme.expenseText}`}>
                           {formatNegEUR(item.amount)}
                         </div>
                         <div className="flex items-center justify-end gap-1.5">
@@ -3105,7 +3162,7 @@ export default function App() {
                               e.stopPropagation();
                               setSelectedMovement(item);
                             }}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-amber-400`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Veure</span>
@@ -3137,7 +3194,7 @@ export default function App() {
                           setSelectedMovement(item);
                         }
                       }}
-                      className="rounded-2xl border border-rose-400/35 hover:border-rose-300 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                      className="rounded-2xl border border-rose-400/35 hover:border-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 bg-gradient-to-r from-rose-500/12 via-rose-500/[0.04] to-transparent backdrop-blur-md p-4 flex items-center justify-between gap-4 transition cursor-pointer hover:-translate-y-0.5"
                     >
                       <div className="min-w-0">
                         <div className={`inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
@@ -3150,7 +3207,7 @@ export default function App() {
                         </div>
                       </div>
                       <div className="text-right shrink-0 space-y-1.5">
-                        <div className={`font-display font-black text-lg num-tabular ${darkMode ? 'text-rose-300' : 'text-rose-700'}`}>
+                        <div className={`font-display font-black text-lg num-tabular ${theme.expenseText}`}>
                           {formatNegEUR(item.amount)}
                         </div>
                         <div className="flex items-center justify-end gap-1.5">
@@ -3214,8 +3271,8 @@ export default function App() {
                         <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${darkMode ? 'bg-yellow-400/15 border border-yellow-400/25 text-yellow-300' : 'bg-amber-500/15 text-amber-800'}`}>
                           {formatDateShort(act.date)}
                         </span>
-                        <span className={`font-display font-black text-sm num-tabular ${act.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {act.balanc >= 0 ? '+' : ''}{formatEUR(act.balanc)}
+                        <span className={`font-display font-black text-sm num-tabular ${act.balanc >= 0 ? theme.incomeText : theme.expenseText}`}>
+                          {act.balanc > 0 ? '+' : ''}{formatEUR(act.balanc)}
                         </span>
                       </div>
                       <h4 className="font-display font-extrabold text-base truncate">{act.name}</h4>
@@ -3223,11 +3280,11 @@ export default function App() {
                       <div className={`grid grid-cols-2 gap-2 mt-4 pt-3 border-t text-xs ${theme.divider}`}>
                         <div>
                           <span className={theme.muted}>Ingressos: </span>
-                          <span className="font-bold text-emerald-400 num-tabular">{formatEUR(act.ingressos)}</span>
+                          <span className={`font-bold num-tabular ${theme.incomeText}`}>{formatPosEUR(act.ingressos)}</span>
                         </div>
                         <div className="text-right">
                           <span className={theme.muted}>Despeses: </span>
-                          <span className="font-bold text-rose-400 num-tabular">{formatNegEUR(act.despeses)}</span>
+                          <span className={`font-bold num-tabular ${theme.expenseText}`}>{formatNegEUR(act.despeses)}</span>
                         </div>
                       </div>
                     </div>
@@ -3238,7 +3295,7 @@ export default function App() {
           )}
 
           {/* ================================================================ */}
-          {/* VISTA 2: CENTRE DE CONTROL FINTECH (DESGLÒS EN 1 CLIC + GRÀFICS) */}
+          {/* VISTA 2: CENTRE DE CONTROL ECONÒMIC (4 CAIXES KPI CLICABLES)     */}
           {/* ================================================================ */}
           {activeTab === 'control' && (
             <div key="control" className="space-y-6 animate-view-enter">
@@ -3246,7 +3303,7 @@ export default function App() {
                 <div>
                   <h1 className="font-display text-2xl sm:text-3xl font-black">Centre de Control Econòmic</h1>
                   <p className={`text-xs sm:text-sm ${theme.muted}`}>
-                    Prem qualsevol caixa KPI per inspeccionar-ne el desglòs exacte en 1 clic ({selectedYear})
+                    Prem qualsevol caixa KPI per obrir el desglòs detallat en 1 clic ({selectedYear})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3269,7 +3326,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 4 CAIXES KPI CLICABLES I ACCESSIBLES PER TECLAT */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div
                   role="button"
@@ -3281,21 +3337,20 @@ export default function App() {
                       setActiveKpiBreakdown('saldo');
                     }
                   }}
-                  aria-label="Obrir desglòs de Saldo Net Caixa"
-                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 group ${theme.card} ${theme.cardHover}`}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-yellow-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Saldo Net Caixa</span>
                     <Wallet className="w-4 h-4 text-yellow-400" />
                   </div>
-                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.saldo < 0 ? 'text-rose-400' : theme.accentText}`}>
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.saldo < 0 ? theme.expenseText : theme.accentText}`}>
                     {formatEUR(stats.saldo)}
                   </div>
                   <div className={`text-[11px] mt-1 num-tabular ${theme.muted}`}>
                     Efectiu: {formatEUR(stats.efectiu)} · Banc: {formatEUR(stats.banc)}
                   </div>
-                  <div className={`inline-flex items-center gap-1 text-[11px] font-extrabold mt-3 group-hover:underline ${theme.accentText}`}>
+                  <div className={`inline-flex items-center gap-1 text-[11px] font-bold mt-2.5 ${theme.accentText}`}>
                     <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
@@ -3311,19 +3366,18 @@ export default function App() {
                       setActiveKpiBreakdown('ingressos');
                     }
                   }}
-                  aria-label="Obrir desglòs d'Ingressos Totals"
-                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 group ${theme.card} ${theme.cardHover}`}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-400 ${theme.card} ${theme.cardHover}`}
                 >
-                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-400/10 blur-xl pointer-events-none" />
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-green-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Ingressos Totals</span>
-                    <TrendingUp className="w-4 h-4 text-emerald-400" />
+                    <TrendingUp className={`w-4 h-4 ${theme.incomeText}`} />
                   </div>
-                  <div className="font-display text-2xl font-black text-emerald-400 num-tabular mt-2">
-                    {formatEUR(stats.ingressos)}
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${theme.incomeText}`}>
+                    {formatPosEUR(stats.ingressos)}
                   </div>
                   <div className={`text-[11px] mt-1 ${theme.muted}`}>Barres, actuacions i subvencions</div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-400 mt-3 group-hover:underline">
+                  <div className={`inline-flex items-center gap-1 text-[11px] font-bold mt-2.5 ${theme.incomeText}`}>
                     <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
@@ -3339,21 +3393,20 @@ export default function App() {
                       setActiveKpiBreakdown('despeses');
                     }
                   }}
-                  aria-label="Obrir desglòs de Despeses Totals"
-                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 group ${theme.card} ${theme.cardHover}`}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 ${theme.card} ${theme.cardHover}`}
                 >
-                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-rose-400/10 blur-xl pointer-events-none" />
+                  <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-red-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Despeses Totals</span>
-                    <TrendingDown className="w-4 h-4 text-rose-400" />
+                    <TrendingDown className={`w-4 h-4 ${theme.expenseText}`} />
                   </div>
-                  <div className="font-display text-2xl font-black text-rose-400 num-tabular mt-2">
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${theme.expenseText}`}>
                     {formatNegEUR(stats.despeses)}
                   </div>
                   <div className={`text-[11px] mt-1 ${theme.muted}`}>
-                    Inclou {formatNegEUR(stats.facturesPendentsTotal)} pendents
+                    Inclou <span className={`font-bold ${theme.expenseText}`}>{formatNegEUR(stats.facturesPendentsTotal)}</span> pendents
                   </div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-400 mt-3 group-hover:underline">
+                  <div className={`inline-flex items-center gap-1 text-[11px] font-bold mt-2.5 ${theme.expenseText}`}>
                     <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
@@ -3369,21 +3422,20 @@ export default function App() {
                       setActiveKpiBreakdown('banc');
                     }
                   }}
-                  aria-label="Obrir desglòs de Compte Bancari Real Avui"
-                  className={`rounded-2xl border p-5 relative overflow-hidden cursor-pointer transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 group ${theme.card} ${theme.cardHover}`}
+                  className={`rounded-2xl border p-5 relative overflow-hidden transition duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${theme.card} ${theme.cardHover}`}
                 >
                   <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-400/10 blur-xl pointer-events-none" />
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-bold ${theme.muted}`}>Compte Bancari Real Avui</span>
                     <ShieldCheck className="w-4 h-4 text-sky-400" />
                   </div>
-                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.banc < 0 ? 'text-rose-400' : 'text-sky-400'}`}>
+                  <div className={`font-display text-2xl font-black num-tabular mt-2 ${stats.banc < 0 ? theme.expenseText : 'text-sky-400'}`}>
                     {formatEUR(stats.banc)}
                   </div>
                   <div className={`text-[11px] mt-1 ${theme.muted}`}>
-                    Abans de liquidar {formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)} pendents
+                    Abans de liquidar <span className={`font-bold ${theme.expenseText}`}>{formatNegEUR(stats.facturesPendentsTotal + stats.retornsPendentsTotal)}</span> pendents
                   </div>
-                  <div className="inline-flex items-center gap-1 text-[11px] font-extrabold text-sky-400 mt-3 group-hover:underline">
+                  <div className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400 mt-2.5">
                     <span>Veure desglòs</span>
                     <ArrowUpRight className="w-3.5 h-3.5" />
                   </div>
@@ -3417,9 +3469,15 @@ export default function App() {
                         <YAxis stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
                         <Tooltip
                           cursor={{ fill: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                          formatter={(value: any, name: any) =>
-                            name === 'Despeses' ? formatNegEUR(value) : formatEUR(value)
-                          }
+                          formatter={(value: any, name: any) => [
+                            <span
+                              key={String(name)}
+                              style={{ color: name === 'Despeses' ? '#f87171' : '#4ade80', fontWeight: 800 }}
+                            >
+                              {name === 'Despeses' ? formatNegEUR(value) : formatPosEUR(value)}
+                            </span>,
+                            name
+                          ]}
                           labelStyle={{
                             color: darkMode ? '#facc15' : '#14200f',
                             fontWeight: 800,
@@ -3469,7 +3527,12 @@ export default function App() {
                           ))}
                         </Pie>
                         <Tooltip
-                          formatter={(value: any) => formatNegEUR(value)}
+                          formatter={(value: any) => [
+                            <span key="despesa" style={{ color: '#f87171', fontWeight: 800 }}>
+                              {formatNegEUR(value)}
+                            </span>,
+                            'Despesa'
+                          ]}
                           labelStyle={{
                             color: darkMode ? '#facc15' : '#14200f',
                             fontWeight: 800
@@ -3493,7 +3556,7 @@ export default function App() {
                       <span className={`text-[10px] font-extrabold uppercase tracking-widest ${theme.muted}`}>
                         Despesa Total
                       </span>
-                      <span className="font-display font-black text-base sm:text-lg text-rose-400 num-tabular mt-0.5">
+                      <span className={`font-display font-black text-base sm:text-lg num-tabular mt-0.5 ${theme.expenseText}`}>
                         {formatNegEUR(stats.despeses)}
                       </span>
                     </div>
@@ -3509,7 +3572,7 @@ export default function App() {
                           />
                           <span className="truncate font-semibold">{cat.name}</span>
                         </div>
-                        <span className="font-bold text-rose-400 num-tabular shrink-0 opacity-90">
+                        <span className={`font-bold num-tabular shrink-0 ${theme.expenseText}`}>
                           {formatNegEUR(cat.value)}
                         </span>
                       </div>
@@ -3711,10 +3774,10 @@ export default function App() {
                       )}
                     </div>
                     <div className={`text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5 num-tabular mt-0.5 ${theme.muted}`}>
-                      <span className="text-emerald-400 font-bold">
-                        Ingressos: +{formatEUR(filteredMovementsSummary.ingressos)}
+                      <span className={`font-bold ${theme.incomeText}`}>
+                        Ingressos: {formatPosEUR(filteredMovementsSummary.ingressos)}
                       </span>
-                      <span className="text-rose-400 font-bold">
+                      <span className={`font-bold ${theme.expenseText}`}>
                         Despeses: {formatNegEUR(filteredMovementsSummary.despeses)}
                       </span>
                       {activeFilters.payment === 'banc' && (
@@ -3727,9 +3790,9 @@ export default function App() {
                 <div
                   className={`font-display font-black text-xl sm:text-2xl num-tabular ${
                     filteredMovementsSummary.net > 0
-                      ? 'text-emerald-400'
+                      ? theme.incomeText
                       : filteredMovementsSummary.net < 0
-                      ? 'text-rose-400'
+                      ? theme.expenseText
                       : theme.muted
                   }`}
                 >
@@ -3740,9 +3803,46 @@ export default function App() {
 
               {/* Taula de Moviments (Escriptori) + Targetes apilades (Mòbil) */}
               <div className={`rounded-2xl border overflow-hidden ${theme.card}`}>
+                {/* Barra d'ordenació ràpida per a Mòbil */}
+                <div className={`md:hidden px-4 py-2.5 border-b flex items-center justify-between gap-2 text-xs ${theme.divider}`}>
+                  <span className={`font-bold ${theme.muted}`}>Ordenar per:</span>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={sortColumn}
+                      onChange={(e) => setSortColumn(e.target.value as SortColumn)}
+                      aria-label="Ordenar moviments per columna"
+                      className={`px-2.5 py-1.5 rounded-lg border font-bold outline-none ${theme.input}`}
+                    >
+                      <option value="date">Data</option>
+                      <option value="concept">Concepte</option>
+                      <option value="act">Acte</option>
+                      <option value="status">Estat</option>
+                      <option value="amount">Import</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${theme.pill}`}
+                      title="Canviar ordre ascendent/descendent"
+                    >
+                      {sortDirection === 'asc' ? (
+                        <>
+                          <ArrowUp className="w-3.5 h-3.5 text-yellow-400" />
+                          <span>Asc</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowDown className="w-3.5 h-3.5 text-yellow-400" />
+                          <span>Desc</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
                 {/* Vista Targetes per a Mòbil */}
                 <div className={`md:hidden divide-y ${darkMode ? 'divide-white/10' : 'divide-[#dce6d7]'}`}>
-                  {filteredMovementsList.map((m) => (
+                  {sortedMovementsList.map((m) => (
                     <div
                       key={m.id}
                       onClick={() => setSelectedMovement(m)}
@@ -3757,10 +3857,10 @@ export default function App() {
                         </div>
                         <div
                           className={`font-display font-black text-base num-tabular shrink-0 ${
-                            m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                            m.type === 'ingres' ? theme.incomeText : theme.expenseText
                           }`}
                         >
-                          {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
+                          {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
                         </div>
                       </div>
 
@@ -3824,16 +3924,48 @@ export default function App() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className={`border-b text-[11px] uppercase tracking-wider font-extrabold ${darkMode ? 'border-[#22381c] bg-[#0e190b] text-white/60' : 'border-[#dce6d7] bg-[#f8faf7] text-[#14200f]/60'}`}>
-                        <th className="py-3.5 px-4">Data</th>
-                        <th className="py-3.5 px-4">Concepte i Notes</th>
-                        <th className="py-3.5 px-4">Acte / Esdeveniment</th>
-                        <th className="py-3.5 px-4">Estat</th>
-                        <th className="py-3.5 px-4 text-right">Import</th>
+                        {(
+                          [
+                            { key: 'date' as SortColumn, label: 'Data', align: 'left' },
+                            { key: 'concept' as SortColumn, label: 'Concepte i Notes', align: 'left' },
+                            { key: 'act' as SortColumn, label: 'Acte / Esdeveniment', align: 'left' },
+                            { key: 'status' as SortColumn, label: 'Estat', align: 'left' },
+                            { key: 'amount' as SortColumn, label: 'Import', align: 'right' }
+                          ] as const
+                        ).map((col) => {
+                          const isActive = sortColumn === col.key;
+                          return (
+                            <th
+                              key={col.key}
+                              aria-sort={isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
+                              className={`py-3.5 px-4 ${col.align === 'right' ? 'text-right' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSortColumn(col.key)}
+                                className={`group inline-flex items-center gap-1.5 uppercase tracking-wider font-extrabold transition cursor-pointer ${
+                                  col.align === 'right' ? 'ml-auto flex-row-reverse' : ''
+                                } ${isActive ? theme.accentText : 'hover:text-yellow-400'}`}
+                              >
+                                <span>{col.label}</span>
+                                {isActive ? (
+                                  sortDirection === 'asc' ? (
+                                    <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+                                  ) : (
+                                    <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+                                  )
+                                ) : (
+                                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity" />
+                                )}
+                              </button>
+                            </th>
+                          );
+                        })}
                         <th className="py-3.5 px-4 text-right">Accions</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y text-xs ${darkMode ? 'divide-white/5' : 'divide-[#e6efe3]'}`}>
-                      {filteredMovementsList.map((m) => (
+                      {sortedMovementsList.map((m) => (
                         <tr
                           key={m.id}
                           onClick={() => setSelectedMovement(m)}
@@ -3880,8 +4012,8 @@ export default function App() {
                               </span>
                             )}
                           </td>
-                          <td className={`py-3.5 px-4 text-right whitespace-nowrap font-display font-black text-sm num-tabular ${m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                            {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
+                          <td className={`py-3.5 px-4 text-right whitespace-nowrap font-display font-black text-sm num-tabular ${m.type === 'ingres' ? theme.incomeText : theme.expenseText}`}>
+                            {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
                           </td>
                           <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                             <div className="inline-flex items-center gap-1.5">
@@ -3979,7 +4111,7 @@ export default function App() {
                   const waText = [
                     `🔥 *BALANÇ D'ACTE: ${act.name.toUpperCase()}*`,
                     `📅 Data: ${formatDateShort(act.date)} (${act.status})`,
-                    `📈 Ingressos: *${formatEUR(act.ingressos)}*`,
+                    `📈 Ingressos: *${formatPosEUR(act.ingressos)}*`,
                     `📉 Despeses: *${formatNegEUR(act.despeses)}*${act.budget > 0 ? ` (Pressupost: ${formatEUR(act.budget)})` : ''}`,
                     `💰 Resultat net: *${act.balanc >= 0 ? '+' : ''}${formatEUR(act.balanc)}* (${act.movements.length} moviments)`
                   ].join('\n');
@@ -4014,8 +4146,8 @@ export default function App() {
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className={`font-display font-black text-base num-tabular ${act.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {act.balanc >= 0 ? '+' : ''}{formatEUR(act.balanc)}
+                            <span className={`font-display font-black text-base num-tabular ${act.balanc >= 0 ? theme.incomeText : theme.expenseText}`}>
+                              {act.balanc > 0 ? '+' : ''}{formatEUR(act.balanc)}
                             </span>
                             <button
                               type="button"
@@ -4034,9 +4166,9 @@ export default function App() {
                           <div className="mt-3 space-y-1">
                             <div className="flex items-center justify-between text-[11px] font-bold">
                               <span className={theme.muted}>
-                                Execució pressupost despesa: {formatEUR(act.despeses)} / {formatEUR(act.budget)}
+                                Execució pressupost despesa: <span className={theme.expenseText}>{formatNegEUR(act.despeses)}</span> / {formatEUR(act.budget)}
                               </span>
-                              <span className={`num-tabular ${act.budgetPercent > 100 ? 'text-rose-400' : theme.accentText}`}>
+                              <span className={`num-tabular ${act.budgetPercent > 100 ? theme.expenseText : theme.accentText}`}>
                                 {act.budgetPercent}%
                               </span>
                             </div>
@@ -4054,11 +4186,11 @@ export default function App() {
                         <div className={`grid grid-cols-3 gap-2 pt-3 border-t text-xs ${theme.divider}`}>
                           <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
                             <div className={theme.muted}>Ingressos</div>
-                            <div className="font-bold text-emerald-400 num-tabular mt-0.5">{formatEUR(act.ingressos)}</div>
+                            <div className={`font-bold num-tabular mt-0.5 ${theme.incomeText}`}>{formatPosEUR(act.ingressos)}</div>
                           </div>
                           <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
                             <div className={theme.muted}>Despeses</div>
-                            <div className="font-bold text-rose-400 num-tabular mt-0.5">{formatNegEUR(act.despeses)}</div>
+                            <div className={`font-bold num-tabular mt-0.5 ${theme.expenseText}`}>{formatNegEUR(act.despeses)}</div>
                           </div>
                           <div className={`p-2.5 rounded-xl border ${theme.subCard}`}>
                             <div className={theme.muted}>Moviments</div>
@@ -4128,7 +4260,7 @@ export default function App() {
                       <HandCoins className="w-5 h-5 text-amber-400" />
                       <h3 className="font-display font-extrabold text-base">Retorns pendents a membres</h3>
                     </div>
-                    <span className="font-display font-black text-amber-400 num-tabular">
+                    <span className={`font-display font-black num-tabular ${theme.expenseText}`}>
                       {formatNegEUR(stats.retornsPendentsTotal)}
                     </span>
                   </div>
@@ -4156,7 +4288,7 @@ export default function App() {
                             <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
                           </div>
                           <div className="text-right space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                            <div className="font-display font-black text-base text-amber-400 num-tabular">{formatNegEUR(item.amount)}</div>
+                            <div className={`font-display font-black text-base num-tabular ${theme.expenseText}`}>{formatNegEUR(item.amount)}</div>
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
@@ -4192,7 +4324,7 @@ export default function App() {
                       <AlertTriangle className="w-5 h-5 text-rose-400" />
                       <h3 className="font-display font-extrabold text-base">Factures pendents de pagar</h3>
                     </div>
-                    <span className="font-display font-black text-rose-400 num-tabular">
+                    <span className={`font-display font-black num-tabular ${theme.expenseText}`}>
                       {formatNegEUR(stats.facturesPendentsTotal)}
                     </span>
                   </div>
@@ -4220,7 +4352,7 @@ export default function App() {
                             <div className={`text-xs ${theme.muted}`}>{formatDateShort(item.date)} · {item.act}</div>
                           </div>
                           <div className="text-right space-y-1.5" onClick={(e) => e.stopPropagation()}>
-                            <div className="font-display font-black text-base text-rose-400 num-tabular">{formatNegEUR(item.amount)}</div>
+                            <div className={`font-display font-black text-base num-tabular ${theme.expenseText}`}>{formatNegEUR(item.amount)}</div>
                             <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
@@ -4375,19 +4507,19 @@ export default function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Total Ingressos</div>
-                    <div className="font-black text-base text-emerald-400 num-tabular mt-0.5">{formatEUR(stats.ingressos)}</div>
+                    <div className={`font-black text-base num-tabular mt-0.5 ${theme.incomeText}`}>{formatPosEUR(stats.ingressos)}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Total Despeses</div>
-                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatNegEUR(stats.despeses)}</div>
+                    <div className={`font-black text-base num-tabular mt-0.5 ${theme.expenseText}`}>{formatNegEUR(stats.despeses)}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Retorns Pendents</div>
-                    <div className="font-black text-base text-amber-400 num-tabular mt-0.5">{formatNegEUR(stats.retornsPendentsTotal)}</div>
+                    <div className={`font-black text-base num-tabular mt-0.5 ${theme.expenseText}`}>{formatNegEUR(stats.retornsPendentsTotal)}</div>
                   </div>
                   <div className={`p-3 rounded-xl border ${theme.subCard}`}>
                     <div className={theme.muted}>Factures Per Pagar</div>
-                    <div className="font-black text-base text-rose-400 num-tabular mt-0.5">{formatNegEUR(stats.facturesPendentsTotal)}</div>
+                    <div className={`font-black text-base num-tabular mt-0.5 ${theme.expenseText}`}>{formatNegEUR(stats.facturesPendentsTotal)}</div>
                   </div>
                 </div>
 
@@ -4407,10 +4539,10 @@ export default function App() {
                         {actsWithTotals.map((a) => (
                           <tr key={a.id}>
                             <td className="py-2 pr-4 font-semibold">{a.name}</td>
-                            <td className="py-2 px-3 text-right text-emerald-400 num-tabular">{formatEUR(a.ingressos)}</td>
-                            <td className="py-2 px-3 text-right text-rose-400 num-tabular">{formatNegEUR(a.despeses)}</td>
-                            <td className={`py-2 pl-3 text-right font-bold num-tabular ${a.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              {a.balanc >= 0 ? '+' : ''}{formatEUR(a.balanc)}
+                            <td className={`py-2 px-3 text-right font-bold num-tabular ${theme.incomeText}`}>{formatPosEUR(a.ingressos)}</td>
+                            <td className={`py-2 px-3 text-right font-bold num-tabular ${theme.expenseText}`}>{formatNegEUR(a.despeses)}</td>
+                            <td className={`py-2 pl-3 text-right font-bold num-tabular ${a.balanc >= 0 ? theme.incomeText : theme.expenseText}`}>
+                              {a.balanc > 0 ? '+' : ''}{formatEUR(a.balanc)}
                             </td>
                           </tr>
                         ))}
@@ -4520,16 +4652,19 @@ export default function App() {
               <div
                 className={`font-display font-black text-2xl sm:text-3xl num-tabular ${
                   activeKpiData.tone === 'positive'
-                    ? 'text-emerald-400'
+                    ? theme.incomeText
                     : activeKpiData.tone === 'negative'
-                    ? 'text-rose-400'
+                    ? theme.expenseText
                     : activeKpiData.tone === 'sky'
                     ? 'text-sky-400'
                     : theme.accentText
                 }`}
               >
-                {activeKpiData.total > 0 && activeKpiData.key === 'ingressos' ? '+' : ''}
-                {formatEUR(activeKpiData.total)}
+                {activeKpiData.key === 'ingressos'
+                  ? formatPosEUR(activeKpiData.total)
+                  : activeKpiData.key === 'despeses'
+                  ? formatNegEUR(activeKpiData.total)
+                  : formatEUR(activeKpiData.total)}
               </div>
             </div>
 
@@ -4550,14 +4685,17 @@ export default function App() {
                     <span
                       className={`font-display font-black num-tabular shrink-0 ${
                         p.tone === 'positive'
-                          ? 'text-emerald-400'
+                          ? theme.incomeText
                           : p.tone === 'negative'
-                          ? 'text-rose-400'
+                          ? theme.expenseText
                           : theme.accentText
                       }`}
                     >
-                      {p.amount > 0 ? '+' : ''}
-                      {formatEUR(p.amount)}
+                      {p.tone === 'positive'
+                        ? formatPosEUR(p.amount)
+                        : p.tone === 'negative'
+                        ? formatNegEUR(p.amount)
+                        : formatEUR(p.amount)}
                     </span>
                   </div>
                 ))}
@@ -4595,11 +4733,10 @@ export default function App() {
                       </div>
                       <span
                         className={`font-display font-black num-tabular shrink-0 ${
-                          m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                          m.type === 'ingres' ? theme.incomeText : theme.expenseText
                         }`}
                       >
-                        {m.type === 'ingres' ? '+' : '-'}
-                        {formatEUR(m.amount)}
+                        {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
                       </span>
                     </button>
                   ))
@@ -4683,11 +4820,12 @@ export default function App() {
               </div>
               <div
                 className={`font-display font-black text-2xl num-tabular ${
-                  selectedMovement.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'
+                  selectedMovement.type === 'ingres' ? theme.incomeText : theme.expenseText
                 }`}
               >
-                {selectedMovement.type === 'ingres' ? '+' : '-'}
-                {formatEUR(selectedMovement.amount)}
+                {selectedMovement.type === 'ingres'
+                  ? formatPosEUR(selectedMovement.amount)
+                  : formatNegEUR(selectedMovement.amount)}
               </div>
             </div>
 
@@ -4872,8 +5010,8 @@ export default function App() {
                         <div className="font-bold">{a.name}</div>
                         <div className={`text-[11px] ${theme.muted}`}>{formatDateShort(a.date)} · {a.movements.length} apunts</div>
                       </div>
-                      <span className={`font-display font-black num-tabular ${a.balanc >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {a.balanc >= 0 ? '+' : ''}{formatEUR(a.balanc)}
+                      <span className={`font-display font-black num-tabular ${a.balanc >= 0 ? theme.incomeText : theme.expenseText}`}>
+                        {a.balanc > 0 ? '+' : ''}{formatEUR(a.balanc)}
                       </span>
                     </button>
                   ))}
@@ -4899,8 +5037,8 @@ export default function App() {
                         <div className="font-bold truncate">{m.concept}</div>
                         <div className={`text-[11px] truncate ${theme.muted}`}>{formatDateShort(m.date)} · {m.act}</div>
                       </div>
-                      <span className={`font-display font-black num-tabular shrink-0 ${m.type === 'ingres' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {m.type === 'ingres' ? '+' : '-'}{formatEUR(m.amount)}
+                      <span className={`font-display font-black num-tabular shrink-0 ${m.type === 'ingres' ? theme.incomeText : theme.expenseText}`}>
+                        {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
                       </span>
                     </button>
                   ))}
@@ -5051,15 +5189,19 @@ export default function App() {
               <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-4 space-y-1.5">
                 <div className="flex justify-between text-xs">
                   <span>Efectiu net (comptat {formatEUR(barCloseCalc.cashCounted)} - fons {formatEUR(barCloseCalc.initialFloat)}):</span>
-                  <strong className="num-tabular">{formatEUR(barCloseCalc.netCash)}</strong>
+                  <strong className={`num-tabular ${barCloseCalc.netCash >= 0 ? theme.incomeText : theme.expenseText}`}>
+                    {barCloseCalc.netCash >= 0 ? formatPosEUR(barCloseCalc.netCash) : formatNegEUR(barCloseCalc.netCash)}
+                  </strong>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span>Cobraments Datàfon / TPV (directe a Compte Bancari):</span>
-                  <strong className="num-tabular">{formatEUR(barCloseCalc.tpv)}</strong>
+                  <strong className={`num-tabular ${theme.incomeText}`}>{formatPosEUR(barCloseCalc.tpv)}</strong>
                 </div>
-                <div className="flex justify-between text-sm font-black text-emerald-400 pt-1.5 border-t border-emerald-500/20">
+                <div className={`flex justify-between text-sm font-black pt-1.5 border-t border-emerald-500/20 ${barCloseCalc.netProfit >= 0 ? theme.incomeText : theme.expenseText}`}>
                   <span>INGRÉS NET TOTAL BARRA:</span>
-                  <span className="font-display text-lg num-tabular">{formatEUR(barCloseCalc.netProfit)}</span>
+                  <span className="font-display text-lg num-tabular">
+                    {barCloseCalc.netProfit >= 0 ? formatPosEUR(barCloseCalc.netProfit) : formatNegEUR(barCloseCalc.netProfit)}
+                  </span>
                 </div>
                 {barCloseCalc.netCash > 0 && barCloseCalc.tpv > 0 && (
                   <div className="text-[11px] text-emerald-300/80 pt-1">
