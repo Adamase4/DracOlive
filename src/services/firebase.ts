@@ -97,7 +97,12 @@ export interface CloudSubscriptionCallbacks {
   onMovements: (movements: Movement[]) => void;
   onActs: (acts: ActProject[]) => void;
   onSecurity: (pinData: { pinHash: string; legacyPin: string }) => void;
-  onLists: (lists: { events?: string[]; years?: string[] }) => void;
+  onLists: (lists: {
+    events?: string[];
+    years?: string[];
+    categoriesIngres?: string[];
+    categoriesDespesa?: string[];
+  }) => void;
   onSeedNeeded: (db: Firestore) => Promise<void>;
 }
 
@@ -211,6 +216,12 @@ export function subscribeToCloud(
             callbacks.onLists({
               events: Array.isArray(data?.events) ? (data.events as string[]) : undefined,
               years: Array.isArray(data?.years) ? (data.years as string[]) : undefined,
+              categoriesIngres: Array.isArray(data?.categoriesIngres)
+                ? (data.categoriesIngres as string[])
+                : undefined,
+              categoriesDespesa: Array.isArray(data?.categoriesDespesa)
+                ? (data.categoriesDespesa as string[])
+                : undefined,
             });
           },
           (err) => console.error('Firestore lists error:', err)
@@ -281,10 +292,18 @@ export async function renameActAndMovementsInCloud(
   void ops;
 }
 
-export async function syncListsDoc(db: Firestore, events: string[], years: string[]): Promise<void> {
+export async function syncListsDoc(
+  db: Firestore,
+  events: string[],
+  years: string[],
+  categoriesIngres?: string[],
+  categoriesDespesa?: string[]
+): Promise<void> {
   await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'settings', 'lists'), {
     events,
     years,
+    ...(categoriesIngres ? { categoriesIngres } : {}),
+    ...(categoriesDespesa ? { categoriesDespesa } : {}),
     updatedAt: new Date().toISOString(),
   });
 }

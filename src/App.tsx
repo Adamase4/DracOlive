@@ -3,9 +3,13 @@ import { Sparkles } from 'lucide-react';
 import { INITIAL_ACTS, INITIAL_EVENTS, INITIAL_MOVEMENTS } from './constants/seedData';
 import {
   APP_ID,
+  CATEGORIES_DESPESA,
+  CATEGORIES_INGRES,
   DEFAULT_EVENT_LABEL,
   DEFAULT_FILTERS,
   STORAGE_KEY_ACTS,
+  STORAGE_KEY_CATEGORIES_DESPESA,
+  STORAGE_KEY_CATEGORIES_INGRES,
   STORAGE_KEY_DARK,
   STORAGE_KEY_EVENTS,
   STORAGE_KEY_FB_CUSTOM,
@@ -66,6 +70,7 @@ import type {
   Movement,
   MovementFilters,
   MovementFormState,
+  MovementType,
   SortColumn,
   SortDirection,
   TabId,
@@ -154,6 +159,22 @@ export default function App() {
       return saved.filter((e): e is string => typeof e === 'string' && e.trim().length > 0);
     }
     return INITIAL_EVENTS;
+  });
+
+  const [categoriesIngres, setCategoriesIngres] = useState<string[]>(() => {
+    const saved = readStorageJson<unknown>(STORAGE_KEY_CATEGORIES_INGRES, null);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return saved.filter((c): c is string => typeof c === 'string' && c.trim().length > 0);
+    }
+    return [...CATEGORIES_INGRES];
+  });
+
+  const [categoriesDespesa, setCategoriesDespesa] = useState<string[]>(() => {
+    const saved = readStorageJson<unknown>(STORAGE_KEY_CATEGORIES_DESPESA, null);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return saved.filter((c): c is string => typeof c === 'string' && c.trim().length > 0);
+    }
+    return [...CATEGORIES_DESPESA];
   });
 
   // Seguretat PIN (suporta hash SHA-256 + migració de legacyPin + límit d'intents)
@@ -273,6 +294,27 @@ export default function App() {
     return Array.from(merged);
   }, [eventsList, movements]);
 
+  const effectiveCategoriesIngres = useMemo(() => {
+    const merged = new Set(categoriesIngres);
+    for (const m of movements) {
+      if (m.type === 'ingres' && m.category) merged.add(m.category);
+    }
+    return Array.from(merged);
+  }, [categoriesIngres, movements]);
+
+  const effectiveCategoriesDespesa = useMemo(() => {
+    const merged = new Set(categoriesDespesa);
+    for (const m of movements) {
+      if (m.type === 'despesa' && m.category) merged.add(m.category);
+    }
+    return Array.from(merged);
+  }, [categoriesDespesa, movements]);
+
+  const allCategories = useMemo(
+    () => Array.from(new Set([...effectiveCategoriesIngres, ...effectiveCategoriesDespesa])),
+    [effectiveCategoriesIngres, effectiveCategoriesDespesa]
+  );
+
   // Persistència local segura i color-scheme natiu (scrollbars en mode fosc)
   useEffect(() => {
     writeStorageJson(STORAGE_KEY_DARK, darkMode);
@@ -291,6 +333,14 @@ export default function App() {
   useEffect(() => {
     writeStorageJson(STORAGE_KEY_EVENTS, effectiveEventsList);
   }, [effectiveEventsList]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEY_CATEGORIES_INGRES, effectiveCategoriesIngres);
+  }, [effectiveCategoriesIngres]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEY_CATEGORIES_DESPESA, effectiveCategoriesDespesa);
+  }, [effectiveCategoriesDespesa]);
 
   useEffect(() => {
     writeStorageJson(STORAGE_KEY_ACTS, acts);
@@ -336,12 +386,18 @@ export default function App() {
           setCloudPinHash(pinHash);
           setCloudLegacyPin(legacyPin);
         },
-        onLists: ({ events, years }) => {
+        onLists: ({ events, years, categoriesIngres: cloudCatIn, categoriesDespesa: cloudCatOut }) => {
           if (events && events.length > 0) {
             setEventsList((prev) => Array.from(new Set([...prev, ...events])));
           }
           if (years && years.length > 0) {
             setYearsList((prev) => Array.from(new Set([...prev, ...years])).sort((a, b) => b.localeCompare(a)));
+          }
+          if (cloudCatIn && cloudCatIn.length > 0) {
+            setCategoriesIngres((prev) => Array.from(new Set([...prev, ...cloudCatIn])));
+          }
+          if (cloudCatOut && cloudCatOut.length > 0) {
+            setCategoriesDespesa((prev) => Array.from(new Set([...prev, ...cloudCatOut])));
           }
         },
         onSeedNeeded: async (db) => {
@@ -474,14 +530,28 @@ export default function App() {
     [showToast]
   );
 
-  const syncListsToCloud = useCallback(async (nextEvents: string[], nextYears: string[]) => {
-    if (!fbHandlesRef.current) return;
-    try {
-      await syncListsDoc(fbHandlesRef.current.db, nextEvents, nextYears);
-    } catch (err) {
-      console.error('Error sincronitzant llistes:', err);
-    }
-  }, []);
+  const syncListsToCloud = useCallback(
+    async (
+      nextEvents: string[],
+      nextYears: string[],
+      nextCatIngres: string[] = effectiveCategoriesIngres,
+      nextCatDespesa: string[] = effectiveCategoriesDespesa
+    ) => {
+      if (!fbHandlesRef.current) return;
+      try {
+        await syncListsDoc(
+          fbHandlesRef.current.db,
+          nextEvents,
+          nextYears,
+          nextCatIngres,
+          nextCatDespesa
+        );
+      } catch (err) {
+        console.error('Error sincronitzant llistes:', err);
+      }
+    },
+    [effectiveCategoriesIngres, effectiveCategoriesDespesa]
+  );
 
   const openNewMovementModal = useCallback(
     (prefill: Partial<MovementFormState> = {}) => {
@@ -562,14 +632,38 @@ export default function App() {
   };
 
   const handleQuickCreateInlineEvent = async (cleanName: string) => {
-    let nextEvents = eventsList;
-    if (!eventsList.some((ev) => ev.toLowerCase() === cleanName.toLowerCase())) {
-      nextEvents = [...eventsList, cleanName];
+    let nextEvents = effectiveEventsList;
+    if (!effectiveEventsList.some((ev) => ev.toLowerCase() === cleanName.toLowerCase())) {
+      nextEvents = [...effectiveEventsList, cleanName];
       setEventsList(nextEvents);
     }
     setFormMov((prev) => ({ ...prev, esdeveniment: cleanName }));
     showToast(`Esdeveniment "${cleanName}" afegit`);
-    await syncListsToCloud(nextEvents, yearsList);
+    await syncListsToCloud(nextEvents, effectiveYearsList);
+  };
+
+  const handleQuickCreateInlineCategory = async (cleanName: string, type: MovementType) => {
+    const isIngres = type === 'ingres';
+    const currentList = isIngres ? effectiveCategoriesIngres : effectiveCategoriesDespesa;
+    const existing = currentList.find((c) => c.toLowerCase() === cleanName.toLowerCase());
+    if (existing) {
+      setFormMov((prev) => ({ ...prev, category: existing }));
+      return;
+    }
+
+    let nextCatIngres = effectiveCategoriesIngres;
+    let nextCatDespesa = effectiveCategoriesDespesa;
+    if (isIngres) {
+      nextCatIngres = [...effectiveCategoriesIngres, cleanName];
+      setCategoriesIngres(nextCatIngres);
+    } else {
+      nextCatDespesa = [...effectiveCategoriesDespesa, cleanName];
+      setCategoriesDespesa(nextCatDespesa);
+    }
+
+    setFormMov((prev) => ({ ...prev, category: cleanName }));
+    showToast(`Categoria "${cleanName}" afegida`);
+    await syncListsToCloud(effectiveEventsList, effectiveYearsList, nextCatIngres, nextCatDespesa);
   };
 
   const handleSaveMovement = async (e: React.FormEvent) => {
@@ -1003,7 +1097,9 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       movements,
       acts,
-      events: eventsList,
+      events: effectiveEventsList,
+      categoriesIngres: effectiveCategoriesIngres,
+      categoriesDespesa: effectiveCategoriesDespesa,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -1148,6 +1244,12 @@ export default function App() {
               setMovements(validated.movements);
               if (validated.acts && validated.acts.length > 0) setActs(validated.acts);
               if (validated.events && validated.events.length > 0) setEventsList(validated.events);
+              if (validated.categoriesIngres && validated.categoriesIngres.length > 0) {
+                setCategoriesIngres(validated.categoriesIngres);
+              }
+              if (validated.categoriesDespesa && validated.categoriesDespesa.length > 0) {
+                setCategoriesDespesa(validated.categoriesDespesa);
+              }
               if (fbHandlesRef.current) {
                 try {
                   await replaceCloudDataInBatches(
@@ -1382,6 +1484,7 @@ export default function App() {
               sortDirection={sortDirection}
               acts={acts}
               eventsList={effectiveEventsList}
+              allCategories={allCategories}
               onChangeSearch={setSearchQuery}
               onUpdateFilter={updateFilter}
               onResetFilters={resetAllFilters}
@@ -1503,12 +1606,15 @@ export default function App() {
         form={formMov}
         acts={acts}
         eventsList={effectiveEventsList}
+        categoriesIngres={effectiveCategoriesIngres}
+        categoriesDespesa={effectiveCategoriesDespesa}
         uploadingReceipt={uploadingReceipt}
         darkMode={darkMode}
         theme={theme}
         onChangeForm={setFormMov}
         onQuickCreateAct={handleQuickCreateInlineAct}
         onQuickCreateEvent={handleQuickCreateInlineEvent}
+        onQuickCreateCategory={handleQuickCreateInlineCategory}
         onReceiptFileChange={handleReceiptFileChange}
         onPreviewReceipt={(concept, receiptImage) => setPreviewReceipt({ concept, receiptImage })}
         onSubmit={handleSaveMovement}

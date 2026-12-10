@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { CalendarDays, Camera } from 'lucide-react';
 import {
-  CATEGORIES_DESPESA,
-  CATEGORIES_INGRES,
   PAYMENT_METHODS,
   QUICK_TEMPLATES,
 } from '../../constants/treasury';
-import type { ActProject, Movement, MovementFormState, MovementStatus, ThemeClasses } from '../../types/treasury';
+import type { ActProject, Movement, MovementFormState, MovementStatus, MovementType, ThemeClasses } from '../../types/treasury';
 import { Modal } from '../ui/Modal';
 
 interface MovementFormModalProps {
@@ -15,12 +13,15 @@ interface MovementFormModalProps {
   form: MovementFormState;
   acts: ActProject[];
   eventsList: string[];
+  categoriesIngres: string[];
+  categoriesDespesa: string[];
   uploadingReceipt: boolean;
   darkMode: boolean;
   theme: ThemeClasses;
   onChangeForm: (updater: (prev: MovementFormState) => MovementFormState) => void;
   onQuickCreateAct: (name: string) => Promise<void>;
   onQuickCreateEvent: (name: string) => Promise<void>;
+  onQuickCreateCategory: (name: string, type: MovementType) => Promise<void>;
   onReceiptFileChange: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onPreviewReceipt: (concept: string, src: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -33,12 +34,15 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
   form,
   acts,
   eventsList,
+  categoriesIngres,
+  categoriesDespesa,
   uploadingReceipt,
   darkMode,
   theme,
   onChangeForm,
   onQuickCreateAct,
   onQuickCreateEvent,
+  onQuickCreateCategory,
   onReceiptFileChange,
   onPreviewReceipt,
   onSubmit,
@@ -48,6 +52,8 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
   const [inlineNewActName, setInlineNewActName] = useState('');
   const [inlineNewEventOpen, setInlineNewEventOpen] = useState(false);
   const [inlineNewEventName, setInlineNewEventName] = useState('');
+  const [inlineNewCategoryOpen, setInlineNewCategoryOpen] = useState(false);
+  const [inlineNewCategoryName, setInlineNewCategoryName] = useState('');
 
   const handleAddAct = async () => {
     const clean = inlineNewActName.trim();
@@ -63,6 +69,14 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
     await onQuickCreateEvent(clean);
     setInlineNewEventName('');
     setInlineNewEventOpen(false);
+  };
+
+  const handleAddCategory = async () => {
+    const clean = inlineNewCategoryName.trim();
+    if (!clean) return;
+    await onQuickCreateCategory(clean, form.type);
+    setInlineNewCategoryName('');
+    setInlineNewCategoryOpen(false);
   };
 
   return (
@@ -106,15 +120,16 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
         <div className={`grid grid-cols-2 gap-2 p-1 rounded-xl ${darkMode ? 'bg-black/25' : 'bg-[#ebf2e8]'}`}>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setInlineNewCategoryOpen(false);
               onChangeForm((prev) => ({
                 ...prev,
                 type: 'ingres',
-                category: 'Barres',
+                category: categoriesIngres[0] || 'Barres',
                 status: 'pagat',
                 pendingReturn: false,
-              }))
-            }
+              }));
+            }}
             className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
               form.type === 'ingres' ? 'bg-emerald-500 text-[#091107]' : theme.muted
             }`}
@@ -123,13 +138,14 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              setInlineNewCategoryOpen(false);
               onChangeForm((prev) => ({
                 ...prev,
                 type: 'despesa',
-                category: 'Pirotècnia',
-              }))
-            }
+                category: categoriesDespesa[0] || 'Pirotècnia',
+              }));
+            }}
             className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
               form.type === 'despesa' ? 'bg-rose-500 text-white' : theme.muted
             }`}
@@ -280,22 +296,58 @@ export const MovementFormModal: React.FC<MovementFormModalProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label htmlFor="mov-category" className="block font-bold mb-1">
-              Categoria
-            </label>
-            <select
-              id="mov-category"
-              value={form.category}
-              onChange={(e) => onChangeForm((prev) => ({ ...prev, category: e.target.value }))}
-              className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
-            >
-              {(form.type === 'ingres' ? CATEGORIES_INGRES : CATEGORIES_DESPESA).map((c) => (
-                <option key={c} value={c} className={theme.option}>
-                  {c}
-                </option>
-              ))}
-            </select>
+          <div className={inlineNewCategoryOpen ? 'sm:col-span-3' : ''}>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="mov-category" className="font-bold">
+                Categoria
+              </label>
+              <button
+                type="button"
+                onClick={() => setInlineNewCategoryOpen((v) => !v)}
+                className={`text-[11px] font-extrabold hover:underline cursor-pointer ${theme.accentText}`}
+              >
+                {inlineNewCategoryOpen ? 'Cancel·lar' : '+ Nova cat.'}
+              </button>
+            </div>
+            {inlineNewCategoryOpen ? (
+              <div className="flex gap-1.5">
+                <input
+                  id="mov-category-new"
+                  name="newCategory"
+                  type="text"
+                  placeholder={`Nova categoria de ${form.type === 'ingres' ? 'ingrés' : 'despesa'}...`}
+                  value={inlineNewCategoryName}
+                  onChange={(e) => setInlineNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddCategory();
+                    }
+                  }}
+                  className={`flex-1 min-w-0 px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleAddCategory()}
+                  className="px-3 py-2 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold cursor-pointer shrink-0"
+                >
+                  Afegir
+                </button>
+              </div>
+            ) : (
+              <select
+                id="mov-category"
+                value={form.category}
+                onChange={(e) => onChangeForm((prev) => ({ ...prev, category: e.target.value }))}
+                className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+              >
+                {(form.type === 'ingres' ? categoriesIngres : categoriesDespesa).map((c) => (
+                  <option key={c} value={c} className={theme.option}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
           <div>
             <label htmlFor="mov-payment" className="block font-bold mb-1">

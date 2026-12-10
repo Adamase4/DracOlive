@@ -135,6 +135,8 @@ export interface ValidatedBackup {
   movements: Movement[];
   acts?: ActProject[];
   events?: string[];
+  categoriesIngres?: string[];
+  categoriesDespesa?: string[];
 }
 
 export function validateBackupPayload(raw: unknown): ValidatedBackup | null {
@@ -163,16 +165,21 @@ export function validateBackupPayload(raw: unknown): ValidatedBackup | null {
         .filter((a): a is ActProject => a !== null)
     : undefined;
 
-  const events = Array.isArray(obj.events)
-    ? Array.from(
-        new Set(
-          obj.events
-            .filter((ev): ev is string => typeof ev === 'string')
-            .map((ev) => ev.trim())
-            .filter(Boolean)
+  const sanitizeStringList = (val: unknown): string[] | undefined =>
+    Array.isArray(val)
+      ? Array.from(
+          new Set(
+            val
+              .filter((item): item is string => typeof item === 'string')
+              .map((item) => item.trim())
+              .filter(Boolean)
+          )
         )
-      )
-    : undefined;
+      : undefined;
 
-  return { movements, acts, events };
+  const events = sanitizeStringList(obj.events);
+  const categoriesIngres = sanitizeStringList(obj.categoriesIngres);
+  const categoriesDespesa = sanitizeStringList(obj.categoriesDespesa);
+
+  return { movements, acts, events, categoriesIngres, categoriesDespesa };
 }

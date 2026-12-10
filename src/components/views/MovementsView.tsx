@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ALL_CATEGORIES, DEFAULT_EVENT_LABEL, PAYMENT_METHODS } from '../../constants/treasury';
+import { DEFAULT_EVENT_LABEL, PAYMENT_METHODS } from '../../constants/treasury';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type {
   ActProject,
@@ -49,6 +49,7 @@ interface MovementsViewProps {
   sortDirection: SortDirection;
   acts: ActProject[];
   eventsList: string[];
+  allCategories: string[];
   onChangeSearch: (q: string) => void;
   onUpdateFilter: <K extends keyof MovementFilters>(key: K, value: MovementFilters[K]) => void;
   onResetFilters: () => void;
@@ -79,6 +80,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   sortDirection,
   acts,
   eventsList,
+  allCategories,
   onChangeSearch,
   onUpdateFilter,
   onResetFilters,
@@ -193,7 +195,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
           className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
         >
           <option value="totes" className={theme.option}>Categoria: Totes</option>
-          {ALL_CATEGORIES.map((c) => (
+          {allCategories.map((c) => (
             <option key={c} value={c} className={theme.option}>{c}</option>
           ))}
         </select>
