@@ -51,21 +51,6 @@ import {
   Command,
   Filter
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  CartesianGrid,
-  Legend
-} from 'recharts';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
 import {
@@ -95,6 +80,8 @@ const APP_ID = 'el-tresor-del-drac-v1';
 const STORAGE_KEY_MOVEMENTS = 'tresor_drac_movements_v2';
 const STORAGE_KEY_ACTS = 'tresor_drac_acts_v2';
 const STORAGE_KEY_EVENTS = 'tresor_drac_events_v2';
+const STORAGE_KEY_CATEGORIES_INGRES = 'tresor_drac_cat_ingres_v2';
+const STORAGE_KEY_CATEGORIES_DESPESA = 'tresor_drac_cat_despesa_v2';
 const STORAGE_KEY_YEARS = 'tresor_drac_years_v2';
 const STORAGE_KEY_DARK = 'tresor_drac_dark_v2';
 const STORAGE_KEY_FB_CUSTOM = 'tresor_drac_fb_custom_v2';
@@ -393,6 +380,364 @@ const formatDateShort = (iso?: string) => {
   const parts = iso.split('-');
   if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
+};
+
+// ============================================================================
+// GRÀFICS SVG INTERACTIUS NATIUS (COMPATIBLES AMB REACT 18 I REACT 19)
+// ============================================================================
+const SparklineChart = ({
+  data,
+  dataKey,
+  color,
+  gradientId
+}: {
+  data: Array<{ name: string; Ingressos: number; Despeses: number }>;
+  dataKey: 'Ingressos' | 'Despeses';
+  color: string;
+  gradientId: string;
+}) => {
+  const values = data.map((d) => Number(d[dataKey]) || 0);
+  const max = Math.max(...values, 1);
+  const width = 200;
+  const height = 40;
+  const padY = 4;
+  const stepX = values.length > 1 ? width / (values.length - 1) : width;
+
+  const points = values.map((v, i) => ({
+    x: i * stepX,
+    y: height - padY - (v / max) * (height - padY * 2)
+  }));
+
+  const linePath = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${height} L ${points[0].x.toFixed(1)} ${height} Z`
+      : '';
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="w-full h-full overflow-visible" aria-hidden="true">
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.45" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {areaPath && <path d={areaPath} fill={`url(#${gradientId})`} />}
+      {linePath && <path d={linePath} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />}
+    </svg>
+  );
+};
+
+const MonthlyBarChart = ({
+  data,
+  darkMode
+}: {
+  data: Array<{ name: string; monthIndex: number; Ingressos: number; Despeses: number }>;
+  darkMode: boolean;
+}) => {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const rawMax = Math.max(
+    ...data.map((d) => Math.max(Number(d.Ingressos) || 0, Number(d.Despeses) || 0)),
+    100
+  );
+  const stepUnit = rawMax > 5000 ? 1000 : rawMax > 1000 ? 500 : 250;
+  const maxVal = Math.ceil(rawMax / stepUnit) * stepUnit;
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+
+  const svgW = 640;
+  const svgH = 260;
+  const padL = 56;
+  const padR = 14;
+  const padT = 18;
+  const padB = 30;
+  const chartW = svgW - padL - padR;
+  const chartH = svgH - padT - padB;
+  const slotW = chartW / Math.max(data.length, 1);
+  const barW = Math.min(14, slotW * 0.34);
+
+  const hoveredItem = hoveredIdx !== null ? data[hoveredIdx] : null;
+  const hoveredNet = hoveredItem
+    ? Math.round(((Number(hoveredItem.Ingressos) || 0) - (Number(hoveredItem.Despeses) || 0)) * 100) / 100
+    : 0;
+
+  return (
+    <div className="relative w-full select-none">
+      {hoveredItem && (
+        <div
+          className={`absolute top-1 right-2 z-20 rounded-xl border px-3 py-2 text-xs shadow-xl pointer-events-none backdrop-blur-md ${
+            darkMode
+              ? 'bg-[#0a1508]/95 border-yellow-400/40 text-white'
+              : 'bg-white/95 border-amber-500/40 text-[#14200f]'
+          }`}
+        >
+          <div className={`font-extrabold mb-1 ${darkMode ? 'text-yellow-400' : 'text-amber-700'}`}>
+            {hoveredItem.name}
+          </div>
+          <div className="flex items-center justify-between gap-4 num-tabular">
+            <span className="opacity-75">Ingressos:</span>
+            <span className={`font-extrabold ${darkMode ? 'text-green-400' : 'text-green-600'}`}>
+              {formatPosEUR(hoveredItem.Ingressos)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 num-tabular">
+            <span className="opacity-75">Despeses:</span>
+            <span className={`font-extrabold ${darkMode ? 'text-red-400' : 'text-red-600'}`}>
+              {formatNegEUR(hoveredItem.Despeses)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-4 num-tabular mt-1 pt-1 border-t border-white/10">
+            <span className="opacity-75">Balanç:</span>
+            <span
+              className={`font-extrabold ${
+                hoveredNet > 0
+                  ? darkMode
+                    ? 'text-green-400'
+                    : 'text-green-600'
+                  : hoveredNet < 0
+                  ? darkMode
+                    ? 'text-red-400'
+                    : 'text-red-600'
+                  : ''
+              }`}
+            >
+              {hoveredNet > 0 ? '+' : ''}
+              {formatEUR(hoveredNet)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      <div className="h-64 w-full">
+        <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-full" role="img" aria-label="Evolució Mensual Ingressos vs Despeses">
+          <defs>
+            <linearGradient id="fintechBarInSvg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#4ade80" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#16a34a" stopOpacity="0.7" />
+            </linearGradient>
+            <linearGradient id="fintechBarOutSvg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f87171" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#dc2626" stopOpacity="0.7" />
+            </linearGradient>
+          </defs>
+
+          {ticks.map((t) => {
+            const y = padT + chartH - t * chartH;
+            const labelVal = Math.round(maxVal * t);
+            return (
+              <g key={t}>
+                <line
+                  x1={padL}
+                  y1={y}
+                  x2={svgW - padR}
+                  y2={y}
+                  stroke={darkMode ? 'rgba(255,255,255,0.08)' : '#e2ebe0'}
+                  strokeDasharray="3 3"
+                />
+                <text
+                  x={padL - 8}
+                  y={y + 4}
+                  textAnchor="end"
+                  fontSize="11"
+                  fill={darkMode ? 'rgba(255,255,255,0.55)' : '#4b5563'}
+                >
+                  {labelVal >= 1000 ? `${(labelVal / 1000).toFixed(labelVal % 1000 === 0 ? 0 : 1)}k` : labelVal}
+                </text>
+              </g>
+            );
+          })}
+
+          {data.map((d, idx) => {
+            const slotX = padL + idx * slotW;
+            const centerX = slotX + slotW / 2;
+            const incH = Math.max(0, ((Number(d.Ingressos) || 0) / maxVal) * chartH);
+            const expH = Math.max(0, ((Number(d.Despeses) || 0) / maxVal) * chartH);
+            const isHovered = hoveredIdx === idx;
+
+            return (
+              <g
+                key={d.name}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
+                className="cursor-pointer"
+              >
+                <rect
+                  x={slotX + 2}
+                  y={padT}
+                  width={Math.max(slotW - 4, 4)}
+                  height={chartH}
+                  rx="8"
+                  fill={isHovered ? (darkMode ? 'rgba(255,255,255,0.05)' : 'rgba(20,32,15,0.05)') : 'transparent'}
+                />
+                {incH > 0 && (
+                  <rect
+                    x={centerX - barW - 2}
+                    y={padT + chartH - incH}
+                    width={barW}
+                    height={incH}
+                    rx="4"
+                    fill="url(#fintechBarInSvg)"
+                    opacity={hoveredIdx === null || isHovered ? 1 : 0.45}
+                  />
+                )}
+                {expH > 0 && (
+                  <rect
+                    x={centerX + 2}
+                    y={padT + chartH - expH}
+                    width={barW}
+                    height={expH}
+                    rx="4"
+                    fill="url(#fintechBarOutSvg)"
+                    opacity={hoveredIdx === null || isHovered ? 1 : 0.45}
+                  />
+                )}
+                <text
+                  x={centerX}
+                  y={svgH - 8}
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight={isHovered ? '800' : '600'}
+                  fill={
+                    isHovered
+                      ? darkMode
+                        ? '#facc15'
+                        : '#b45309'
+                      : darkMode
+                      ? 'rgba(255,255,255,0.55)'
+                      : '#4b5563'
+                  }
+                >
+                  {d.name}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      <div className="flex items-center justify-center gap-6 text-xs font-bold mt-2">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm bg-green-400" />
+          <span className={darkMode ? 'text-green-400' : 'text-green-600'}>Ingressos</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-2.5 h-2.5 rounded-sm bg-red-400" />
+          <span className={darkMode ? 'text-red-400' : 'text-red-600'}>Despeses</span>
+        </span>
+      </div>
+    </div>
+  );
+};
+
+const CategoryDonutChart = ({
+  data,
+  totalDespeses,
+  darkMode,
+  mutedClass,
+  dividerClass,
+  expenseTextClass
+}: {
+  data: Array<{ name: string; value: number }>;
+  totalDespeses: number;
+  darkMode: boolean;
+  mutedClass: string;
+  dividerClass: string;
+  expenseTextClass: string;
+}) => {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const total = data.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+  const radius = 68;
+  const circumference = 2 * Math.PI * radius;
+
+  let cumulativeOffset = 0;
+  const segments = data.map((item, idx) => {
+    const ratio = total > 0 ? item.value / total : 0;
+    const length = Math.max(0, ratio * circumference - (data.length > 1 ? 3 : 0));
+    const offset = -cumulativeOffset;
+    cumulativeOffset += ratio * circumference;
+    return {
+      ...item,
+      idx,
+      color: CHART_COLORS[idx % CHART_COLORS.length],
+      percent: Math.round(ratio * 100),
+      dasharray: `${length} ${circumference}`,
+      dashoffset: offset
+    };
+  });
+
+  const activeSeg = hoveredIdx !== null ? segments[hoveredIdx] : null;
+
+  return (
+    <div className="flex flex-col justify-between flex-1 gap-3">
+      <div className="h-56 w-full relative flex items-center justify-center">
+        <svg viewBox="0 0 200 200" className="w-48 h-48 -rotate-90" role="img" aria-label="Distribució de Despeses per Categoria">
+          <circle
+            cx="100"
+            cy="100"
+            r={radius}
+            fill="none"
+            stroke={darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(20,32,15,0.08)'}
+            strokeWidth="22"
+          />
+          {segments.map((seg) => (
+            <circle
+              key={seg.name}
+              cx="100"
+              cy="100"
+              r={radius}
+              fill="none"
+              stroke={seg.color}
+              strokeWidth={hoveredIdx === seg.idx ? '26' : '22'}
+              strokeDasharray={seg.dasharray}
+              strokeDashoffset={seg.dashoffset}
+              strokeLinecap="butt"
+              opacity={hoveredIdx === null || hoveredIdx === seg.idx ? 1 : 0.35}
+              onMouseEnter={() => setHoveredIdx(seg.idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              onClick={() => setHoveredIdx((prev) => (prev === seg.idx ? null : seg.idx))}
+              className="cursor-pointer transition-all duration-200"
+            />
+          ))}
+        </svg>
+
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+          <span className={`text-[10px] font-extrabold uppercase tracking-widest truncate max-w-[120px] ${mutedClass}`}>
+            {activeSeg ? `${activeSeg.name} (${activeSeg.percent}%)` : 'Despesa Total'}
+          </span>
+          <span className={`font-display font-black text-base sm:text-lg num-tabular mt-0.5 ${expenseTextClass}`}>
+            {formatNegEUR(activeSeg ? activeSeg.value : totalDespeses)}
+          </span>
+        </div>
+      </div>
+
+      <div className={`grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t text-xs ${dividerClass}`}>
+        {segments.slice(0, 6).map((cat) => (
+          <div
+            key={cat.name}
+            onMouseEnter={() => setHoveredIdx(cat.idx)}
+            onMouseLeave={() => setHoveredIdx(null)}
+            className={`flex items-center justify-between gap-2 min-w-0 rounded-lg px-1.5 py-0.5 transition cursor-pointer ${
+              hoveredIdx === cat.idx ? (darkMode ? 'bg-white/10' : 'bg-black/5') : ''
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ backgroundColor: cat.color }}
+              />
+              <span className="truncate font-semibold">{cat.name}</span>
+            </div>
+            <span className={`font-bold num-tabular shrink-0 ${expenseTextClass}`}>
+              {formatNegEUR(cat.value)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 };
 
 const normalizeHeaderKey = (raw: string): string =>
@@ -914,6 +1259,32 @@ export default function App() {
     return INITIAL_EVENTS;
   });
 
+  const [categoriesIngres, setCategoriesIngres] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CATEGORIES_INGRES);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return CATEGORIES_INGRES;
+  });
+
+  const [categoriesDespesa, setCategoriesDespesa] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_CATEGORIES_DESPESA);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return CATEGORIES_DESPESA;
+  });
+
   // Seguretat PIN
   const [cloudPin, setCloudPin] = useState<string>('');
   const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
@@ -947,12 +1318,13 @@ export default function App() {
   const [previewReceipt, setPreviewReceipt] = useState<Partial<Movement> | null>(null);
   const [toastMessage, setToastMessage] = useState<string>('');
   const [copiedId, setCopiedId] = useState<string>('');
-
-  // Creació ràpida d'Acte o Esdeveniment dins el formulari de Moviment
+  // Creació ràpida d'Acte, Esdeveniment o Categoria dins el formulari de Moviment
   const [inlineNewActOpen, setInlineNewActOpen] = useState<boolean>(false);
   const [inlineNewActName, setInlineNewActName] = useState<string>('');
   const [inlineNewEventOpen, setInlineNewEventOpen] = useState<boolean>(false);
   const [inlineNewEventName, setInlineNewEventName] = useState<string>('');
+  const [inlineNewCategoryOpen, setInlineNewCategoryOpen] = useState<boolean>(false);
+  const [inlineNewCategoryName, setInlineNewCategoryName] = useState<string>('');
 
   // Modal Spotlight (⌘K)
   const [showSpotlightModal, setShowSpotlightModal] = useState<boolean>(false);
@@ -1030,16 +1402,38 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(STORAGE_KEY_CATEGORIES_INGRES, JSON.stringify(categoriesIngres));
+    } catch {
+      // ignore
+    }
+  }, [categoriesIngres]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_CATEGORIES_DESPESA, JSON.stringify(categoriesDespesa));
+    } catch {
+      // ignore
+    }
+  }, [categoriesDespesa]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEY_MOVEMENTS, JSON.stringify(movements));
     } catch {
       // ignore
     }
     const detectedYears = new Set<string>();
     const detectedEvents = new Set<string>();
+    const detectedCatIngres = new Set<string>();
+    const detectedCatDespesa = new Set<string>();
     movements.forEach((m) => {
       const yr = (m.date || '').slice(0, 4);
       if (/^\d{4}$/.test(yr)) detectedYears.add(yr);
       if (m.esdeveniment) detectedEvents.add(m.esdeveniment);
+      if (m.category) {
+        if (m.type === 'ingres') detectedCatIngres.add(m.category);
+        else detectedCatDespesa.add(m.category);
+      }
     });
     if (detectedYears.size > 0) {
       setYearsList((prev) => {
@@ -1050,6 +1444,18 @@ export default function App() {
     if (detectedEvents.size > 0) {
       setEventsList((prev) => {
         const merged = Array.from(new Set([...prev, ...detectedEvents]));
+        return merged.length !== prev.length ? merged : prev;
+      });
+    }
+    if (detectedCatIngres.size > 0) {
+      setCategoriesIngres((prev) => {
+        const merged = Array.from(new Set([...prev, ...detectedCatIngres]));
+        return merged.length !== prev.length ? merged : prev;
+      });
+    }
+    if (detectedCatDespesa.size > 0) {
+      setCategoriesDespesa((prev) => {
+        const merged = Array.from(new Set([...prev, ...detectedCatDespesa]));
         return merged.length !== prev.length ? merged : prev;
       });
     }
@@ -1103,12 +1509,19 @@ export default function App() {
   // ============================================================================
   // CONNEXIÓ I SINCRONITZACIÓ EN TEMPS REAL AMB FIREBASE FIRESTORE
   // ============================================================================
-  const syncListsToCloud = async (nextEvents: string[], nextYears: string[]) => {
+  const syncListsToCloud = async (
+    nextEvents: string[],
+    nextYears: string[],
+    nextCatIngres: string[] = categoriesIngres,
+    nextCatDespesa: string[] = categoriesDespesa
+  ) => {
     if (!dbRef.current) return;
     try {
       await setDoc(doc(dbRef.current, 'artifacts', APP_ID, 'public', 'data', 'settings', 'lists'), {
         events: nextEvents,
         years: nextYears,
+        categoriesIngres: nextCatIngres,
+        categoriesDespesa: nextCatDespesa,
         updatedAt: new Date().toISOString()
       });
     } catch (err) {
@@ -1211,6 +1624,12 @@ export default function App() {
                 }
                 if (Array.isArray(data?.years) && data.years.length > 0) {
                   setYearsList((prev) => Array.from(new Set([...prev, ...data.years])).sort((a, b) => b.localeCompare(a)));
+                }
+                if (Array.isArray(data?.categoriesIngres) && data.categoriesIngres.length > 0) {
+                  setCategoriesIngres((prev) => Array.from(new Set([...prev, ...data.categoriesIngres])));
+                }
+                if (Array.isArray(data?.categoriesDespesa) && data.categoriesDespesa.length > 0) {
+                  setCategoriesDespesa((prev) => Array.from(new Set([...prev, ...data.categoriesDespesa])));
                 }
               }
             },
@@ -1342,6 +1761,8 @@ export default function App() {
       setInlineNewActName('');
       setInlineNewEventOpen(false);
       setInlineNewEventName('');
+      setInlineNewCategoryOpen(false);
+      setInlineNewCategoryName('');
       setFormMov({
         date: prefill.date || new Date().toISOString().slice(0, 10),
         type: prefill.type || 'despesa',
@@ -1368,6 +1789,8 @@ export default function App() {
       setInlineNewActName('');
       setInlineNewEventOpen(false);
       setInlineNewEventName('');
+      setInlineNewCategoryOpen(false);
+      setInlineNewCategoryName('');
       setFormMov({
         ...mov,
         esdeveniment: mov.esdeveniment || 'Sense esdeveniment específic',
@@ -1422,6 +1845,39 @@ export default function App() {
     setInlineNewEventName('');
     showToast(`Esdeveniment "${cleanName}" afegit`);
     await syncListsToCloud(nextEvents, yearsList);
+  };
+
+  const handleQuickCreateInlineCategory = async () => {
+    const cleanName = inlineNewCategoryName.trim();
+    if (!cleanName) return;
+
+    const isIngres = formMov.type === 'ingres';
+    const currentList = isIngres ? categoriesIngres : categoriesDespesa;
+    const existing = currentList.find((c) => c.toLowerCase() === cleanName.toLowerCase());
+
+    if (existing) {
+      setFormMov((prev: any) => ({ ...prev, category: existing }));
+      setInlineNewCategoryOpen(false);
+      setInlineNewCategoryName('');
+      return;
+    }
+
+    let nextCatIngres = categoriesIngres;
+    let nextCatDespesa = categoriesDespesa;
+
+    if (isIngres) {
+      nextCatIngres = [...categoriesIngres, cleanName];
+      setCategoriesIngres(nextCatIngres);
+    } else {
+      nextCatDespesa = [...categoriesDespesa, cleanName];
+      setCategoriesDespesa(nextCatDespesa);
+    }
+
+    setFormMov((prev: any) => ({ ...prev, category: cleanName }));
+    setInlineNewCategoryOpen(false);
+    setInlineNewCategoryName('');
+    showToast(`Categoria "${cleanName}" afegida`);
+    await syncListsToCloud(eventsList, yearsList, nextCatIngres, nextCatDespesa);
   };
 
   const handleSaveMovement = async (e: React.FormEvent) => {
@@ -2180,7 +2636,9 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       movements,
       acts,
-      events: eventsList
+      events: eventsList,
+      categoriesIngres,
+      categoriesDespesa
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -2325,6 +2783,12 @@ export default function App() {
             setMovements(parsed.movements);
             if (Array.isArray(parsed.acts)) setActs(parsed.acts);
             if (Array.isArray(parsed.events)) setEventsList(parsed.events);
+            if (Array.isArray(parsed.categoriesIngres) && parsed.categoriesIngres.length > 0) {
+              setCategoriesIngres(parsed.categoriesIngres);
+            }
+            if (Array.isArray(parsed.categoriesDespesa) && parsed.categoriesDespesa.length > 0) {
+              setCategoriesDespesa(parsed.categoriesDespesa);
+            }
             if (dbRef.current) {
               await replaceCloudDataInBatches(parsed.movements, Array.isArray(parsed.acts) ? parsed.acts : []);
             }
@@ -2494,8 +2958,8 @@ export default function App() {
   ];
 
   const allCategories = useMemo(
-    () => Array.from(new Set([...CATEGORIES_INGRES, ...CATEGORIES_DESPESA])),
-    []
+    () => Array.from(new Set([...categoriesIngres, ...categoriesDespesa])),
+    [categoriesIngres, categoriesDespesa]
   );
 
   const isExpandedMenu = floatingNavHovered;
@@ -3009,24 +3473,12 @@ export default function App() {
                             {formatPosEUR(stats.ingressos)}
                           </div>
                           <div className="h-9 w-full mt-1.5 -mx-1">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <AreaChart data={sparklineSeries}>
-                                <defs>
-                                  <linearGradient id="sparkInGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#34d399" stopOpacity={0.45} />
-                                    <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
-                                  </linearGradient>
-                                </defs>
-                                <Area
-                                  type="monotone"
-                                  dataKey="Ingressos"
-                                  stroke="#34d399"
-                                  strokeWidth={2}
-                                  fill="url(#sparkInGrad)"
-                                  isAnimationActive={false}
-                                />
-                              </AreaChart>
-                            </ResponsiveContainer>
+                            <SparklineChart
+                              data={sparklineSeries}
+                              dataKey="Ingressos"
+                              color="#34d399"
+                              gradientId="sparkInGrad"
+                            />
                           </div>
                         </div>
 
@@ -3042,24 +3494,12 @@ export default function App() {
                             {formatNegEUR(stats.despeses)}
                           </div>
                           <div className="h-9 w-full mt-1.5 -mx-1">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <AreaChart data={sparklineSeries}>
-                                <defs>
-                                  <linearGradient id="sparkOutGrad" x1="0" y1="0" x2="0" y2="1">
-                                    <stop offset="0%" stopColor="#fb7185" stopOpacity={0.45} />
-                                    <stop offset="100%" stopColor="#fb7185" stopOpacity={0} />
-                                  </linearGradient>
-                                </defs>
-                                <Area
-                                  type="monotone"
-                                  dataKey="Despeses"
-                                  stroke="#fb7185"
-                                  strokeWidth={2}
-                                  fill="url(#sparkOutGrad)"
-                                  isAnimationActive={false}
-                                />
-                              </AreaChart>
-                            </ResponsiveContainer>
+                            <SparklineChart
+                              data={sparklineSeries}
+                              dataKey="Despeses"
+                              color="#fb7185"
+                              gradientId="sparkOutGrad"
+                            />
                           </div>
                         </div>
                       </div>
@@ -3451,133 +3891,20 @@ export default function App() {
                       Telemetria {selectedYear}
                     </span>
                   </div>
-                  <div className="h-72 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={monthlySeries} barGap={4}>
-                        <defs>
-                          <linearGradient id="fintechBarIn" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#34d399" stopOpacity={0.95} />
-                            <stop offset="100%" stopColor="#059669" stopOpacity={0.65} />
-                          </linearGradient>
-                          <linearGradient id="fintechBarOut" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#fb7185" stopOpacity={0.95} />
-                            <stop offset="100%" stopColor="#e11d48" stopOpacity={0.65} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? 'rgba(255,255,255,0.07)' : '#e2ebe0'} vertical={false} />
-                        <XAxis dataKey="name" stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
-                        <YAxis stroke={darkMode ? 'rgba(255,255,255,0.5)' : '#4b5563'} fontSize={12} tickLine={false} axisLine={false} />
-                        <Tooltip
-                          cursor={{ fill: darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }}
-                          formatter={(value: any, name: any) => [
-                            <span
-                              key={String(name)}
-                              style={{ color: name === 'Despeses' ? '#f87171' : '#4ade80', fontWeight: 800 }}
-                            >
-                              {name === 'Despeses' ? formatNegEUR(value) : formatPosEUR(value)}
-                            </span>,
-                            name
-                          ]}
-                          labelStyle={{
-                            color: darkMode ? '#facc15' : '#14200f',
-                            fontWeight: 800,
-                            marginBottom: '4px'
-                          }}
-                          itemStyle={{
-                            color: darkMode ? '#ffffff' : '#14200f',
-                            fontWeight: 700
-                          }}
-                          contentStyle={{
-                            backgroundColor: darkMode ? 'rgba(10, 21, 8, 0.94)' : 'rgba(255, 255, 255, 0.96)',
-                            backdropFilter: 'blur(12px)',
-                            borderColor: 'rgba(250, 204, 21, 0.35)',
-                            borderRadius: '14px',
-                            color: darkMode ? '#ffffff' : '#14200f',
-                            boxShadow: '0 12px 30px rgba(0,0,0,0.45)'
-                          }}
-                        />
-                        <Legend />
-                        <Bar dataKey="Ingressos" fill="url(#fintechBarIn)" radius={[7, 7, 2, 2]} />
-                        <Bar dataKey="Despeses" fill="url(#fintechBarOut)" radius={[7, 7, 2, 2]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
+                  <MonthlyBarChart data={monthlySeries} darkMode={darkMode} />
                 </div>
 
                 {/* GRÀFIC DONUT CENTRAL AMB TOTAL AL MIG I DESGLOSSAMENT */}
                 <div className={`lg:col-span-5 rounded-2xl border p-5 flex flex-col justify-between ${theme.card}`}>
                   <h3 className="font-display font-extrabold text-base mb-2">Distribució de Despeses per Categoria</h3>
-                  <div className="h-56 w-full relative">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={categoryBreakdown}
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={62}
-                          outerRadius={88}
-                          paddingAngle={3}
-                          cornerRadius={6}
-                          stroke="none"
-                        >
-                          {categoryBreakdown.map((_, idx) => (
-                            <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          formatter={(value: any) => [
-                            <span key="despesa" style={{ color: '#f87171', fontWeight: 800 }}>
-                              {formatNegEUR(value)}
-                            </span>,
-                            'Despesa'
-                          ]}
-                          labelStyle={{
-                            color: darkMode ? '#facc15' : '#14200f',
-                            fontWeight: 800
-                          }}
-                          itemStyle={{
-                            color: darkMode ? '#ffffff' : '#14200f',
-                            fontWeight: 700
-                          }}
-                          contentStyle={{
-                            backgroundColor: darkMode ? 'rgba(10, 21, 8, 0.94)' : 'rgba(255, 255, 255, 0.96)',
-                            backdropFilter: 'blur(12px)',
-                            borderColor: 'rgba(250, 204, 21, 0.35)',
-                            borderRadius: '14px',
-                            color: darkMode ? '#ffffff' : '#14200f',
-                            boxShadow: '0 12px 30px rgba(0,0,0,0.45)'
-                          }}
-                        />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <span className={`text-[10px] font-extrabold uppercase tracking-widest ${theme.muted}`}>
-                        Despesa Total
-                      </span>
-                      <span className={`font-display font-black text-base sm:text-lg num-tabular mt-0.5 ${theme.expenseText}`}>
-                        {formatNegEUR(stats.despeses)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className={`grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t text-xs ${theme.divider}`}>
-                    {categoryBreakdown.slice(0, 6).map((cat, idx) => (
-                      <div key={cat.name} className="flex items-center justify-between gap-2 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                          />
-                          <span className="truncate font-semibold">{cat.name}</span>
-                        </div>
-                        <span className={`font-bold num-tabular shrink-0 ${theme.expenseText}`}>
-                          {formatNegEUR(cat.value)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  <CategoryDonutChart
+                    data={categoryBreakdown}
+                    totalDespeses={stats.despeses}
+                    darkMode={darkMode}
+                    mutedClass={theme.muted}
+                    dividerClass={theme.divider}
+                    expenseTextClass={theme.expenseText}
+                  />
                 </div>
               </div>
             </div>
@@ -5313,7 +5640,10 @@ export default function App() {
               <div className={`grid grid-cols-2 gap-2 p-1 rounded-xl ${darkMode ? 'bg-black/20' : 'bg-[#ebf2e8]'}`}>
                 <button
                   type="button"
-                  onClick={() => setFormMov({ ...formMov, type: 'ingres', category: 'Barres', pendingReturn: false })}
+                  onClick={() => {
+                    setInlineNewCategoryOpen(false);
+                    setFormMov({ ...formMov, type: 'ingres', category: categoriesIngres[0] || 'Barres', pendingReturn: false });
+                  }}
                   className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
                     formMov.type === 'ingres' ? 'bg-emerald-500 text-[#091107]' : theme.muted
                   }`}
@@ -5322,7 +5652,10 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setFormMov({ ...formMov, type: 'despesa', category: 'Pirotècnia' })}
+                  onClick={() => {
+                    setInlineNewCategoryOpen(false);
+                    setFormMov({ ...formMov, type: 'despesa', category: categoriesDespesa[0] || 'Pirotècnia' });
+                  }}
                   className={`py-2 rounded-lg font-extrabold transition cursor-pointer ${
                     formMov.type === 'despesa' ? 'bg-rose-500 text-white' : theme.muted
                   }`}
@@ -5456,17 +5789,51 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold mb-1">Categoria</label>
-                  <select
-                    value={formMov.category}
-                    onChange={(e) => setFormMov({ ...formMov, category: e.target.value })}
-                    className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
-                  >
-                    {(formMov.type === 'ingres' ? CATEGORIES_INGRES : CATEGORIES_DESPESA).map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
+                <div className={inlineNewCategoryOpen ? 'sm:col-span-3' : ''}>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold">Categoria</label>
+                    <button
+                      type="button"
+                      onClick={() => setInlineNewCategoryOpen((v) => !v)}
+                      className={`text-[11px] font-extrabold hover:underline cursor-pointer ${theme.accentText}`}
+                    >
+                      {inlineNewCategoryOpen ? 'Cancel·lar' : '+ Nova cat.'}
+                    </button>
+                  </div>
+                  {inlineNewCategoryOpen ? (
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder={`Nova categoria de ${formMov.type === 'ingres' ? 'ingrés' : 'despesa'}...`}
+                        value={inlineNewCategoryName}
+                        onChange={(e) => setInlineNewCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickCreateInlineCategory();
+                          }
+                        }}
+                        className={`flex-1 min-w-0 px-2.5 py-2 rounded-xl border outline-none ${theme.input}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleQuickCreateInlineCategory}
+                        className="px-3 py-2 rounded-xl bg-yellow-400 text-[#14200f] font-extrabold cursor-pointer shrink-0"
+                      >
+                        Afegir
+                      </button>
+                    </div>
+                  ) : (
+                    <select
+                      value={formMov.category}
+                      onChange={(e) => setFormMov({ ...formMov, category: e.target.value })}
+                      className={`w-full px-3 py-2 rounded-xl border outline-none ${theme.input}`}
+                    >
+                      {(formMov.type === 'ingres' ? categoriesIngres : categoriesDespesa).map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Mètode de pagament</label>
