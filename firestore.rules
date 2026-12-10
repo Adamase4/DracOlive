@@ -1,0 +1,56 @@
+rules_version = '2';
+
+// Regles de seguretat recomanades per a Firestore (El Tresor del Drac)
+// Desplega aquest fitxer des de Firebase Console o amb: firebase deploy --only firestore:rules
+//
+// IMPORTANT: Per protecció real d'escriptura, substitueix la funció isTreasurer()
+// amb els correus o UIDs autoritzats de la Junta (habilitant Google / Email Auth a Firebase).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // EXEMPLE PER A PRODUCCIÓ AMB COMPTES DE JUNTA (descomenta i afegeix els correus reals):
+    // function isTreasurer() {
+    //   return isSignedIn() && request.auth.token.email in [
+    //     'tresoreria@colla.cat',
+    //     'junta@colla.cat'
+    //   ];
+    // }
+
+    function isValidMovement(data) {
+      return data.keys().hasAll(['id', 'date', 'type', 'concept', 'amount', 'category', 'act', 'paymentMethod', 'status'])
+        && data.type in ['ingres', 'despesa']
+        && data.status in ['pagat', 'pendent']
+        && data.amount is number
+        && data.amount > 0
+        && data.concept is string
+        && data.concept.size() > 0
+        && data.concept.size() <= 240;
+    }
+
+    match /artifacts/{appId}/public/data/movements/{movementId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidMovement(request.resource.data);
+      allow delete: if isSignedIn();
+    }
+
+    match /artifacts/{appId}/public/data/acts/{actId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+    }
+
+    match /artifacts/{appId}/public/data/settings/{settingId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Denega per defecte qualsevol altra col·lecció
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

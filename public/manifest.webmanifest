@@ -1,0 +1,18 @@
+{
+  "name": "El Tresor del Drac",
+  "short_name": "Tresor Drac",
+  "description": "Portal de tresoreria per a la gestió econòmica integral de la colla.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060c05",
+  "theme_color": "#060c05",
+  "lang": "ca",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
