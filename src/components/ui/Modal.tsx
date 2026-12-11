@@ -64,7 +64,7 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
         aria-labelledby={title && !hideHeader ? titleId : undefined}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto rounded-3xl border shadow-2xl my-auto animate-view-enter ${
+        className={`w-full ${maxWidthClass} max-h-[90dvh] overflow-y-auto custom-scroll rounded-3xl border shadow-2xl my-auto animate-view-enter ${
           hideHeader ? '' : 'p-5 sm:p-6 space-y-4'
         } ${theme.card}`}
       >

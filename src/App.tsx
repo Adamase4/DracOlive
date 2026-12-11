@@ -1358,14 +1358,14 @@ export default function App() {
     <div
       className={`min-h-dvh w-full relative overflow-x-hidden transition-colors duration-300 ${theme.bg} pb-24 md:pb-10`}
     >
-      {/* Llum ambiental suau només en escriptori i mode fosc per no penalitzar GPU mòbil */}
+      {/* Llum ambiental minimalista en escriptori fosc */}
       {darkMode && (
         <div
           className="hidden md:block fixed inset-0 pointer-events-none overflow-hidden z-0 no-print"
           aria-hidden="true"
         >
-          <div className="absolute -top-32 left-1/4 w-[460px] h-[460px] rounded-full bg-emerald-500/[0.06] blur-[110px]" />
-          <div className="absolute top-1/3 -right-24 w-[420px] h-[420px] rounded-full bg-yellow-400/[0.05] blur-[110px]" />
+          <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-emerald-500/[0.035] blur-[120px]" />
+          <div className="absolute top-1/4 -right-32 w-[420px] h-[420px] rounded-full bg-[#EAB308]/[0.03] blur-[120px]" />
         </div>
       )}
 

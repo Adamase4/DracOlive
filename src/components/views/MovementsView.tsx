@@ -4,15 +4,13 @@ import {
   ArrowUp,
   ArrowUpDown,
   Calculator,
-  CheckCircle2,
   Clock,
   Download,
   Edit3,
-  Filter,
   Image,
-  Plus,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -29,6 +27,7 @@ import type {
 } from '../../types/treasury';
 import {
   formatDateShort,
+  formatEUR,
   formatNegEUR,
   formatPosEUR,
   formatSignedEUR,
@@ -90,36 +89,54 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   onPreviewReceipt,
   onEditMovement,
   onDeleteMovement,
-  onNewMovement,
   onImportSpreadsheet,
   onExportCsv,
 }) => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
   const filterKey = `${selectedYear}|${searchQuery}|${activeFilters.type}|${activeFilters.category}|${activeFilters.act}|${activeFilters.event}|${activeFilters.status}|${activeFilters.payment}|${sortColumn}|${sortDirection}`;
   const [pagination, setPagination] = useState<{ key: string; count: number }>({
     key: filterKey,
     count: PAGE_STEP,
   });
 
+  const activeAdvancedFilterCount = [
+    activeFilters.category !== 'totes',
+    activeFilters.act !== 'tots',
+    activeFilters.event !== 'tots',
+    activeFilters.payment !== 'tots',
+    activeFilters.status !== 'tots',
+    activeFilters.type !== 'tots',
+  ].filter(Boolean).length;
+
   const visibleCount = pagination.key === filterKey ? pagination.count : PAGE_STEP;
   const visibleMovements = sortedMovements.slice(0, visibleCount);
   const remaining = sortedMovements.length - visibleMovements.length;
 
+  const quickChip = (active: boolean) =>
+    `px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
+      active
+        ? theme.primaryBtn
+        : `${theme.subCard} border ${theme.muted} hover:text-current`
+    }`;
+
   return (
-    <div className="space-y-5 animate-view-enter">
+    <div className="space-y-4">
+      {/* Capçalera neta sense duplicar el botó primari + Nou moviment del header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black">Llibre de Moviments</h1>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">Llibre de moviments</h1>
           <p className={`text-xs sm:text-sm ${theme.muted}`}>
             Mostrant {sortedMovements.length} de {totalYearCount} registres ({selectedYear})
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer ${theme.secondaryBtn}`}
             title="Importar fitxer Excel (.xlsx) o .csv"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-500 rotate-180" />
+            <Download className="w-3.5 h-3.5 rotate-180" />
             <span>Importar Excel / CSV</span>
             <input
               type="file"
@@ -131,204 +148,247 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
           <button
             type="button"
             onClick={onExportCsv}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${theme.pill}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer ${theme.secondaryBtn}`}
           >
-            <Download className="w-3.5 h-3.5 text-yellow-500" />
+            <Download className="w-3.5 h-3.5" />
             <span>Exportar CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={onNewMovement}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs transition cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nou apunt</span>
           </button>
         </div>
       </div>
 
-      {/* Barra de filtres i cerca */}
-      <div className={`rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-8 gap-2.5 text-xs ${theme.card}`}>
-        <div className="lg:col-span-2 relative flex items-center">
-          <Search className="w-3.5 h-3.5 text-yellow-500 absolute left-3 pointer-events-none" />
-          <input
-            id="movements-search"
-            name="searchQuery"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder="Cercar concepte, furgo, acte..."
-            aria-label="Cercar moviments"
-            className={`w-full pl-9 pr-8 py-2 rounded-xl border outline-none ${theme.input}`}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => onChangeSearch('')}
-              aria-label="Esborrar cerca"
-              className={`absolute right-2.5 cursor-pointer ${theme.muted} hover:text-yellow-500`}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+      {/* Barra compacta: Cerca + Xips ràpids + Desplegable de filtres (resol el mur de 340px en mòbil) */}
+      <div className={`rounded-2xl border p-3 sm:p-3.5 space-y-2.5 ${theme.card}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px] flex items-center">
+            <Search className={`w-3.5 h-3.5 absolute left-3 pointer-events-none ${theme.muted}`} />
+            <input
+              id="movements-search"
+              name="searchQuery"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onChangeSearch(e.target.value)}
+              placeholder="Cercar concepte, acte, membre..."
+              aria-label="Cercar moviments"
+              className={`w-full pl-9 pr-8 py-2 rounded-xl border text-xs outline-none ${theme.input}`}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onChangeSearch('')}
+                aria-label="Esborrar cerca"
+                className={`absolute right-2.5 cursor-pointer ${theme.muted} hover:text-current`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
 
-        <select
-          id="filter-type"
-          name="filterType"
-          aria-label="Filtrar per tipus"
-          value={activeFilters.type}
-          onChange={(e) => onUpdateFilter('type', e.target.value as MovementFilters['type'])}
-          className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
-        >
-          <option value="tots" className={theme.option}>Tipus: Tots</option>
-          <option value="ingres" className={theme.option}>+ Ingressos</option>
-          <option value="despesa" className={theme.option}>- Despeses</option>
-        </select>
-
-        <select
-          id="filter-category"
-          name="filterCategory"
-          aria-label="Filtrar per categoria"
-          value={activeFilters.category}
-          onChange={(e) => onUpdateFilter('category', e.target.value)}
-          className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
-        >
-          <option value="totes" className={theme.option}>Categoria: Totes</option>
-          {allCategories.map((c) => (
-            <option key={c} value={c} className={theme.option}>{c}</option>
-          ))}
-        </select>
-
-        <select
-          id="filter-act"
-          name="filterAct"
-          aria-label="Filtrar per acte"
-          value={activeFilters.act}
-          onChange={(e) => onUpdateFilter('act', e.target.value)}
-          className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
-        >
-          <option value="tots" className={theme.option}>Acte: Tots</option>
-          {acts.map((a) => (
-            <option key={a.id} value={a.name} className={theme.option}>{a.name}</option>
-          ))}
-        </select>
-
-        <select
-          id="filter-event"
-          name="filterEvent"
-          aria-label="Filtrar per esdeveniment"
-          value={activeFilters.event}
-          onChange={(e) => onUpdateFilter('event', e.target.value)}
-          className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
-        >
-          <option value="tots" className={theme.option}>Esdev.: Tots</option>
-          {eventsList.map((ev) => (
-            <option key={ev} value={ev} className={theme.option}>{ev}</option>
-          ))}
-        </select>
-
-        <select
-          id="filter-payment"
-          name="filterPayment"
-          aria-label="Filtrar per compte o mètode de pagament"
-          value={activeFilters.payment}
-          onChange={(e) => onUpdateFilter('payment', e.target.value)}
-          className={`px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
-        >
-          <option value="tots" className={theme.option}>Mètode: Tots</option>
-          <option value="banc" className={theme.option}>Compte Bancari Real</option>
-          {PAYMENT_METHODS.map((pm) => (
-            <option key={pm} value={pm} className={theme.option}>{pm}</option>
-          ))}
-        </select>
-
-        <div className="flex items-center gap-1.5">
-          <select
-            id="filter-status"
-            name="filterStatus"
-            aria-label="Filtrar per estat"
-            value={activeFilters.status}
-            onChange={(e) => onUpdateFilter('status', e.target.value as MovementFilters['status'])}
-            className={`flex-1 min-w-0 px-2.5 py-2 rounded-xl border font-bold outline-none ${theme.input}`}
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer shrink-0 ${
+              filtersOpen || activeAdvancedFilterCount > 0 ? theme.warningBtn : theme.secondaryBtn
+            }`}
           >
-            <option value="tots" className={theme.option}>Estat: Tots</option>
-            <option value="pagat" className={theme.option}>Liquidats</option>
-            <option value="pendent" className={theme.option}>Pendents pagar</option>
-            <option value="retorn" className={theme.option}>Retorns membres</option>
-          </select>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filtres</span>
+            {activeAdvancedFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-black/15 text-[10px] font-bold num-tabular">
+                {activeAdvancedFilterCount}
+              </span>
+            )}
+          </button>
+
           {hasActiveFilters && (
             <button
               type="button"
               onClick={onResetFilters}
-              aria-label="Netejar filtres"
-              className={`p-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 cursor-pointer shrink-0 ${theme.expenseText}`}
-              title="Netejar filtres"
+              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold cursor-pointer ${theme.muted} hover:text-current ${theme.subtleHover}`}
             >
-              <Filter className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Netejar</span>
             </button>
           )}
         </div>
+
+        {/* Xips ràpids d'accés en 1 toc */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateFilter('type', 'tots');
+              onUpdateFilter('status', 'tots');
+            }}
+            className={quickChip(activeFilters.type === 'tots' && activeFilters.status === 'tots')}
+          >
+            Tots
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateFilter('type', 'ingres');
+              onUpdateFilter('status', 'tots');
+            }}
+            className={quickChip(activeFilters.type === 'ingres' && activeFilters.status === 'tots')}
+          >
+            Ingressos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateFilter('type', 'despesa');
+              onUpdateFilter('status', 'tots');
+            }}
+            className={quickChip(activeFilters.type === 'despesa' && activeFilters.status === 'tots')}
+          >
+            Despeses
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateFilter('type', 'tots');
+              onUpdateFilter('status', 'retorn');
+            }}
+            className={quickChip(activeFilters.status === 'retorn')}
+          >
+            Retorns
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onUpdateFilter('type', 'tots');
+              onUpdateFilter('status', 'pendent');
+            }}
+            className={quickChip(activeFilters.status === 'pendent')}
+          >
+            Pendents pagar
+          </button>
+        </div>
+
+        {/* Panell desplegable de filtres avançats amb etiquetes completes sense truncar */}
+        {filtersOpen && (
+          <div
+            className={`pt-2.5 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs ${theme.divider}`}
+          >
+            <select
+              id="filter-type"
+              name="filterType"
+              aria-label="Filtrar per tipus"
+              value={activeFilters.type}
+              onChange={(e) => onUpdateFilter('type', e.target.value as MovementFilters['type'])}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Tipus: Tots</option>
+              <option value="ingres" className={theme.option}>Ingressos</option>
+              <option value="despesa" className={theme.option}>Despeses</option>
+            </select>
+
+            <select
+              id="filter-category"
+              name="filterCategory"
+              aria-label="Filtrar per categoria"
+              value={activeFilters.category}
+              onChange={(e) => onUpdateFilter('category', e.target.value)}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="totes" className={theme.option}>Categoria: Totes</option>
+              {allCategories.map((c) => (
+                <option key={c} value={c} className={theme.option}>{c}</option>
+              ))}
+            </select>
+
+            <select
+              id="filter-act"
+              name="filterAct"
+              aria-label="Filtrar per acte"
+              value={activeFilters.act}
+              onChange={(e) => onUpdateFilter('act', e.target.value)}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Acte: Tots</option>
+              {acts.map((a) => (
+                <option key={a.id} value={a.name} className={theme.option}>{a.name}</option>
+              ))}
+            </select>
+
+            <select
+              id="filter-event"
+              name="filterEvent"
+              aria-label="Filtrar per esdeveniment"
+              value={activeFilters.event}
+              onChange={(e) => onUpdateFilter('event', e.target.value)}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Esdeveniment: Tots</option>
+              {eventsList.map((ev) => (
+                <option key={ev} value={ev} className={theme.option}>{ev}</option>
+              ))}
+            </select>
+
+            <select
+              id="filter-payment"
+              name="filterPayment"
+              aria-label="Filtrar per compte o mètode de pagament"
+              value={activeFilters.payment}
+              onChange={(e) => onUpdateFilter('payment', e.target.value)}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Mètode de pagament: Tots</option>
+              <option value="banc" className={theme.option}>Compte bancari real</option>
+              {PAYMENT_METHODS.map((pm) => (
+                <option key={pm} value={pm} className={theme.option}>{pm}</option>
+              ))}
+            </select>
+
+            <select
+              id="filter-status"
+              name="filterStatus"
+              aria-label="Filtrar per estat"
+              value={activeFilters.status}
+              onChange={(e) => onUpdateFilter('status', e.target.value as MovementFilters['status'])}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Estat: Tots</option>
+              <option value="pagat" className={theme.option}>Liquidats</option>
+              <option value="pendent" className={theme.option}>Pendents pagar</option>
+              <option value="retorn" className={theme.option}>Retorns membres</option>
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Marcador dinàmic de Balanç */}
+      {/* Cinta compacta de Balanç Net / Filtrat */}
       <div
-        className={`rounded-2xl border px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+        className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 ${
           hasActiveFilters
             ? filteredSummary.net >= 0
-              ? 'border-emerald-500/40 bg-emerald-500/10'
-              : 'border-rose-500/40 bg-rose-500/10'
+              ? 'border-emerald-500/30 bg-emerald-500/8'
+              : 'border-rose-500/30 bg-rose-500/8'
             : theme.card
         }`}
       >
-        <div className="flex items-center gap-2.5">
-          <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              hasActiveFilters
-                ? filteredSummary.net >= 0
-                  ? `bg-emerald-500/20 ${theme.incomeText}`
-                  : `bg-rose-500/20 ${theme.expenseText}`
-                : `bg-yellow-400/15 ${theme.accentText}`
-            }`}
-          >
-            <Calculator className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-xs sm:text-sm font-extrabold flex flex-wrap items-center gap-2">
-              <span>
-                {hasActiveFilters
-                  ? `Total / Balanç filtrat (${filteredSummary.count} ${
-                      filteredSummary.count === 1 ? 'apunt' : 'apunts'
-                    })`
-                  : `Balanç Net (${selectedYear} · ${filteredSummary.count} apunts)`}
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-bold transition cursor-pointer ${theme.pill}`}
-                >
-                  <X className="w-3 h-3" />
-                  <span>Netejar filtres</span>
-                </button>
-              )}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Calculator className={`w-4 h-4 shrink-0 ${theme.accentText}`} />
+          <div className="min-w-0">
+            <div className="text-xs font-bold truncate">
+              {hasActiveFilters
+                ? `Balanç filtrat (${filteredSummary.count} ${filteredSummary.count === 1 ? 'apunt' : 'apunts'})`
+                : `Balanç net (${selectedYear} · ${filteredSummary.count} apunts)`}
             </div>
-            <div className={`text-[11px] flex flex-wrap items-center gap-x-3 gap-y-0.5 num-tabular mt-0.5 ${theme.muted}`}>
-              <span className={`font-bold ${theme.incomeText}`}>
-                Ingressos: {formatPosEUR(filteredSummary.ingressos)}
+            <div className={`text-[11px] flex flex-wrap items-center gap-x-3 num-tabular ${theme.muted}`}>
+              <span className={filteredSummary.ingressos === 0 ? theme.muted : theme.incomeText}>
+                Ingressos {formatPosEUR(filteredSummary.ingressos)}
               </span>
-              <span className={`font-bold ${theme.expenseText}`}>
-                Despeses: {formatNegEUR(filteredSummary.despeses)}
+              <span className={filteredSummary.despeses === 0 ? theme.muted : theme.expenseText}>
+                Despeses {formatNegEUR(filteredSummary.despeses)}
               </span>
-              {activeFilters.payment === 'banc' && (
-                <span className={`font-bold ${theme.skyText}`}>· Operacions liquidades al banc</span>
-              )}
             </div>
           </div>
         </div>
 
         <div
-          className={`font-display font-black text-xl sm:text-2xl num-tabular ${
+          className={`font-display font-bold text-lg sm:text-xl num-tabular shrink-0 ${
             filteredSummary.net > 0
               ? theme.incomeText
               : filteredSummary.net < 0
@@ -336,17 +396,17 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
               : theme.muted
           }`}
         >
-          {formatSignedEUR(filteredSummary.net)}
+          {filteredSummary.net === 0 ? formatEUR(0) : formatSignedEUR(filteredSummary.net)}
         </div>
       </div>
 
-      {/* Contenidor de llistat (renderitza NOMÉS vista mòbil o escriptori segons viewport) */}
+      {/* Llistat de moviments */}
       <div className={`rounded-2xl border overflow-hidden ${theme.card}`}>
         {!isDesktop ? (
           <>
-            {/* Ordenació mòbil */}
-            <div className={`px-4 py-2.5 border-b flex items-center justify-between gap-2 text-xs ${theme.divider}`}>
-              <span className={`font-bold ${theme.muted}`}>Ordenar per:</span>
+            {/* Ordenació mòbil compacta */}
+            <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 text-xs ${theme.divider}`}>
+              <span className={`font-medium ${theme.muted}`}>Ordenar per</span>
               <div className="flex items-center gap-1.5">
                 <select
                   id="mobile-sort-column"
@@ -354,7 +414,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                   value={sortColumn}
                   onChange={(e) => onSortColumn(e.target.value as SortColumn)}
                   aria-label="Ordenar moviments per columna"
-                  className={`px-2.5 py-1.5 rounded-lg border font-bold outline-none ${theme.input}`}
+                  className={`px-2.5 py-1 rounded-lg border font-semibold outline-none ${theme.input}`}
                 >
                   <option value="date" className={theme.option}>Data</option>
                   <option value="concept" className={theme.option}>Concepte</option>
@@ -366,16 +426,16 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                   type="button"
                   onClick={onToggleSortDirection}
                   aria-label="Canviar ordre ascendent o descendent"
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${theme.pill}`}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs cursor-pointer ${theme.secondaryBtn}`}
                 >
                   {sortDirection === 'asc' ? (
                     <>
-                      <ArrowUp className="w-3.5 h-3.5 text-yellow-500" />
+                      <ArrowUp className="w-3.5 h-3.5" />
                       <span>Asc</span>
                     </>
                   ) : (
                     <>
-                      <ArrowDown className="w-3.5 h-3.5 text-yellow-500" />
+                      <ArrowDown className="w-3.5 h-3.5" />
                       <span>Desc</span>
                     </>
                   )}
@@ -383,7 +443,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
               </div>
             </div>
 
-            {/* Targetes mòbil */}
+            {/* Targetes mòbil amb peu d'accions sempre alineat a la dreta */}
             <div className={`divide-y ${theme.divideList}`}>
               {visibleMovements.map((m) => (
                 <div
@@ -397,17 +457,17 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                       onSelectMovement(m);
                     }
                   }}
-                  className="p-4 space-y-2.5 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-400"
+                  className="p-3.5 space-y-2 text-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EAB308]"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className={`text-[11px] font-semibold num-tabular ${theme.muted}`}>
+                      <div className={`text-[11px] font-medium num-tabular truncate ${theme.muted}`}>
                         {formatDateShort(m.date)} · {m.act}
                       </div>
-                      <div className="font-bold text-sm mt-0.5 leading-snug">{m.concept}</div>
+                      <div className="font-semibold text-[13px] mt-0.5 leading-snug">{m.concept}</div>
                     </div>
                     <div
-                      className={`font-display font-black text-base num-tabular shrink-0 ${
+                      className={`font-display font-bold text-sm num-tabular shrink-0 ${
                         m.type === 'ingres' ? theme.incomeText : theme.expenseText
                       }`}
                     >
@@ -415,36 +475,35 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${theme.pill}`}>
+                  <div className={`flex items-center justify-between gap-2 pt-2 border-t ${theme.divider}`}>
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${theme.subCard} ${theme.muted}`}>
                         {m.category}
                       </span>
-                      {m.esdeveniment && m.esdeveniment !== DEFAULT_EVENT_LABEL && (
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${theme.accentBadge}`}>
-                          {m.esdeveniment}
-                        </span>
-                      )}
-                      <span className={`text-[11px] ${theme.muted}`}>{m.paymentMethod}</span>
+                      <span className={`text-[11px] truncate max-w-[130px] ${theme.muted}`}>
+                        {m.paymentMethod}
+                      </span>
                       {m.pendingReturn ? (
-                        <span className={`px-2 py-0.5 rounded-full bg-amber-500/15 text-[10px] font-bold ${theme.amberText}`}>
-                          Retornar a {m.member}
+                        <span className={`px-2 py-0.5 rounded-full bg-amber-500/15 text-[10px] font-semibold ${theme.amberText}`}>
+                          Retorn · {m.member}
                         </span>
                       ) : m.status === 'pendent' ? (
-                        <span className={`px-2 py-0.5 rounded-full bg-rose-500/15 text-[10px] font-bold ${theme.roseText}`}>
-                          Pendent pagar
+                        <span className={`px-2 py-0.5 rounded-full bg-rose-500/15 text-[10px] font-semibold ${theme.roseText}`}>
+                          Pendent
                         </span>
                       ) : null}
                     </div>
 
-                    <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    <div
+                      className="inline-flex items-center gap-2 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {isValidReceiptSrc(m.receiptImage) && (
                         <button
                           type="button"
                           onClick={() => onPreviewReceipt(m)}
                           aria-label={`Veure tiquet de ${m.concept}`}
-                          className={`p-2 rounded-lg bg-sky-500/15 cursor-pointer ${theme.skyText}`}
-                          title="Veure foto del tiquet"
+                          className={`p-1.5 rounded-lg border cursor-pointer ${theme.subCard} ${theme.skyText}`}
                         >
                           <Image className="w-3.5 h-3.5" />
                         </button>
@@ -453,8 +512,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                         type="button"
                         onClick={() => onEditMovement(m)}
                         aria-label={`Editar ${m.concept}`}
-                        className={`p-2 rounded-lg border cursor-pointer ${theme.pill}`}
-                        title="Editar moviment"
+                        className={`p-1.5 rounded-lg border cursor-pointer ${theme.subCard} ${theme.muted} hover:text-current`}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -462,8 +520,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                         type="button"
                         onClick={() => onDeleteMovement(m)}
                         aria-label={`Eliminar ${m.concept}`}
-                        className={`p-2 rounded-lg bg-rose-500/15 cursor-pointer ${theme.expenseText}`}
-                        title="Eliminar moviment"
+                        className={`p-1.5 rounded-lg border cursor-pointer ${theme.subCard} ${theme.muted} hover:text-rose-500`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -474,22 +531,22 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
             </div>
           </>
         ) : (
-          /* Taula d'escriptori */
-          <div className="overflow-x-auto">
+          /* Taula d'escriptori neta, densa i sense soroll visual */
+          <div className="overflow-x-auto custom-scroll">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr
-                  className={`border-b text-[11px] uppercase tracking-wider font-extrabold ${
+                  className={`border-b text-[11px] font-semibold ${
                     darkMode
-                      ? 'border-[#22381c] bg-[#0e190b] text-white/65'
-                      : 'border-[#dce6d7] bg-[#f8faf7] text-[#14200f]/65'
+                      ? 'border-white/[0.08] bg-[#0D120F] text-[#8F9E93]'
+                      : 'border-[#E1E6DE] bg-[#F3F5F0] text-[#556459]'
                   }`}
                 >
                   {(
                     [
                       { key: 'date' as SortColumn, label: 'Data', align: 'left' },
-                      { key: 'concept' as SortColumn, label: 'Concepte i Notes', align: 'left' },
-                      { key: 'act' as SortColumn, label: 'Acte / Esdeveniment', align: 'left' },
+                      { key: 'concept' as SortColumn, label: 'Concepte', align: 'left' },
+                      { key: 'act' as SortColumn, label: 'Acte i categoria', align: 'left' },
                       { key: 'status' as SortColumn, label: 'Estat', align: 'left' },
                       { key: 'amount' as SortColumn, label: 'Import', align: 'right' },
                     ] as const
@@ -499,14 +556,14 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                       <th
                         key={col.key}
                         aria-sort={isActive ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}
-                        className={`py-3.5 px-4 ${col.align === 'right' ? 'text-right' : ''}`}
+                        className={`py-2.5 px-4 ${col.align === 'right' ? 'text-right' : ''}`}
                       >
                         <button
                           type="button"
                           onClick={() => onSortColumn(col.key)}
-                          className={`group inline-flex items-center gap-1.5 uppercase tracking-wider font-extrabold transition cursor-pointer ${
+                          className={`group inline-flex items-center gap-1 font-semibold transition cursor-pointer ${
                             col.align === 'right' ? 'ml-auto flex-row-reverse' : ''
-                          } ${isActive ? theme.accentText : 'hover:text-yellow-500'}`}
+                          } ${isActive ? theme.accentText : 'hover:text-current'}`}
                         >
                           <span>{col.label}</span>
                           {isActive ? (
@@ -516,125 +573,130 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                               <ArrowDown className="w-3.5 h-3.5 shrink-0" />
                             )
                           ) : (
-                            <ArrowUpDown className="w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity" />
+                            <ArrowUpDown className="w-3 h-3 shrink-0 opacity-65 group-hover:opacity-100 transition-opacity" />
                           )}
                         </button>
                       </th>
                     );
                   })}
-                  <th className="py-3.5 px-4 text-right">Accions</th>
+                  <th className="py-2.5 px-4 text-right w-24">Accions</th>
                 </tr>
               </thead>
               <tbody className={`divide-y text-xs ${theme.divideList}`}>
-                {visibleMovements.map((m) => (
-                  <tr
-                    key={m.id}
-                    tabIndex={0}
-                    onClick={() => onSelectMovement(m)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectMovement(m);
-                      }
-                    }}
-                    className={`cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-yellow-400 ${theme.subtleHover}`}
-                  >
-                    <td className="py-3.5 px-4 whitespace-nowrap font-medium num-tabular">
-                      {formatDateShort(m.date)}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-bold text-sm">{m.concept}</div>
-                      <div className={`text-[11px] ${theme.muted}`}>
-                        {m.paymentMethod} · {m.member}
-                        {m.notes ? ` — ${m.notes}` : ''}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold">{m.act}</div>
-                      <div className="flex flex-wrap items-center gap-1 mt-1">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${theme.pill}`}>
-                          {m.category}
-                        </span>
-                        {m.esdeveniment && m.esdeveniment !== DEFAULT_EVENT_LABEL && (
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${theme.accentBadge}`}>
-                            {m.esdeveniment}
+                {visibleMovements.map((m) => {
+                  const showEventTag =
+                    Boolean(m.esdeveniment) &&
+                    m.esdeveniment !== DEFAULT_EVENT_LABEL &&
+                    m.esdeveniment?.toLowerCase() !== m.act?.toLowerCase();
+
+                  return (
+                    <tr
+                      key={m.id}
+                      tabIndex={0}
+                      onClick={() => onSelectMovement(m)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectMovement(m);
+                        }
+                      }}
+                      className={`group cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EAB308] ${theme.subtleHover}`}
+                    >
+                      <td className={`py-2.5 px-4 whitespace-nowrap num-tabular ${theme.muted}`}>
+                        {formatDateShort(m.date)}
+                      </td>
+                      <td className="py-2.5 px-4 max-w-[360px]">
+                        <div className="font-semibold text-[13px] truncate">{m.concept}</div>
+                        <div className={`text-[11px] truncate ${theme.muted}`}>
+                          {m.paymentMethod} · {m.member}
+                          {m.notes ? ` — ${m.notes}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium truncate max-w-[240px]">{m.act}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${theme.subCard} ${theme.muted}`}>
+                            {m.category}
+                          </span>
+                          {showEventTag && (
+                            <span className={`text-[10px] font-medium ${theme.muted}`}>
+                              · {m.esdeveniment}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {m.pendingReturn ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[11px] font-semibold ${theme.amberText}`}
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Retornar a {m.member}
+                          </span>
+                        ) : m.status === 'pendent' ? (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[11px] font-semibold ${theme.roseText}`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            Pendent pagar
+                          </span>
+                        ) : (
+                          <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${theme.muted}`}>
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80" />
+                            Liquidat
                           </span>
                         )}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      {m.pendingReturn ? (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-[11px] font-bold ${theme.amberText}`}
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Retornar a {m.member}
-                        </span>
-                      ) : m.status === 'pendent' ? (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 border border-rose-500/35 text-[11px] font-bold ${theme.roseText}`}
-                        >
-                          <Clock className="w-3 h-3" />
-                          Pendent pagar
-                        </span>
-                      ) : (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[11px] font-bold ${theme.emeraldText}`}
-                        >
-                          <CheckCircle2 className="w-3 h-3" />
-                          Liquidat
-                        </span>
-                      )}
-                    </td>
-                    <td
-                      className={`py-3.5 px-4 text-right whitespace-nowrap font-display font-black text-sm num-tabular ${
-                        m.type === 'ingres' ? theme.incomeText : theme.expenseText
-                      }`}
-                    >
-                      {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <div className="inline-flex items-center gap-1.5">
-                        {isValidReceiptSrc(m.receiptImage) && (
+                      </td>
+                      <td
+                        className={`py-2.5 px-4 text-right whitespace-nowrap font-display font-bold text-sm num-tabular ${
+                          m.type === 'ingres' ? theme.incomeText : theme.expenseText
+                        }`}
+                      >
+                        {m.type === 'ingres' ? formatPosEUR(m.amount) : formatNegEUR(m.amount)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center gap-1 opacity-55 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+                          {isValidReceiptSrc(m.receiptImage) && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewReceipt(m)}
+                              aria-label={`Veure foto del tiquet de ${m.concept}`}
+                              className={`p-1.5 rounded-lg transition cursor-pointer ${theme.skyText} ${theme.subtleHover}`}
+                              title="Veure foto del tiquet"
+                            >
+                              <Image className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => onPreviewReceipt(m)}
-                            aria-label={`Veure foto del tiquet de ${m.concept}`}
-                            className={`p-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 transition cursor-pointer ${theme.skyText}`}
-                            title="Veure foto del tiquet"
+                            onClick={() => onEditMovement(m)}
+                            aria-label={`Editar moviment ${m.concept}`}
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${theme.muted} hover:text-current ${theme.subtleHover}`}
+                            title="Editar moviment"
                           >
-                            <Image className="w-3.5 h-3.5" />
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onEditMovement(m)}
-                          aria-label={`Editar moviment ${m.concept}`}
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${theme.pill} hover:border-yellow-400`}
-                          title="Editar moviment"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteMovement(m)}
-                          aria-label={`Eliminar moviment ${m.concept}`}
-                          className={`p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 transition cursor-pointer ${theme.expenseText}`}
-                          title="Eliminar moviment"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMovement(m)}
+                            aria-label={`Eliminar moviment ${m.concept}`}
+                            className={`p-1.5 rounded-lg transition cursor-pointer ${theme.muted} hover:text-rose-500 hover:bg-rose-500/10`}
+                            title="Eliminar moviment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
 
         {remaining > 0 && (
-          <div className={`p-4 border-t text-center ${theme.divider}`}>
+          <div className={`p-3.5 border-t text-center ${theme.divider}`}>
             <button
               type="button"
               onClick={() =>
@@ -643,7 +705,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                   count: (prev.key === filterKey ? prev.count : PAGE_STEP) + PAGE_STEP,
                 }))
               }
-              className={`px-4 py-2 rounded-xl border text-xs font-bold cursor-pointer transition hover:border-yellow-400 ${theme.pill}`}
+              className={`px-4 py-2 rounded-xl text-xs cursor-pointer transition ${theme.secondaryBtn}`}
             >
               Carregar {Math.min(remaining, PAGE_STEP)} moviments més ({remaining} restants)
             </button>
@@ -653,18 +715,18 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
         {sortedMovements.length === 0 && (
           <div className="p-8 text-center space-y-2">
             <div className="font-display font-bold text-sm">
-              Cap moviment coincideix amb la cerca o els filtres aplicats
+              Cap moviment coincideix amb els filtres actuals
             </div>
             <div className={`text-xs num-tabular ${theme.muted}`}>
-              Ingressos: 0,00 € · Despeses: 0,00 € · Total filtrat: 0,00 €
+              Prova a ampliar la cerca o restablir els filtres.
             </div>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="mt-1 px-4 py-2 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs cursor-pointer transition"
+                className={`mt-1 px-4 py-2 rounded-xl text-xs cursor-pointer transition ${theme.primaryBtn}`}
               >
-                Netejar filtres i mostrar tots els moviments
+                Netejar filtres
               </button>
             )}
           </div>

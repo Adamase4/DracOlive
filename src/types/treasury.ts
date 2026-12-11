@@ -171,6 +171,8 @@ export interface ThemeClasses {
   card: string;
   cardHover: string;
   subCard: string;
+  heroSurface: string;
+  heroSubCard: string;
   input: string;
   option: string;
   muted: string;
@@ -187,5 +189,10 @@ export interface ThemeClasses {
   emeraldText: string;
   skyText: string;
   subtleHover: string;
+  primaryBtn: string;
+  secondaryBtn: string;
+  whatsappBtn: string;
   warningBtn: string;
+  sidebarSurface: string;
+  bottomNavSurface: string;
 }
