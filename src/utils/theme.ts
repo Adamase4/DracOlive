@@ -1,59 +1,88 @@
 import type { ThemeClasses } from '../types/treasury';
 
+/**
+ * Sistema de tokens "Foc i Calma Financera"
+ * - Fosc ("Nit de Correfoc"): #090C0A canvas · #111613 superfície · #171F1A elevat · #EAB308 or de brasa
+ * - Clar ("Pergamí i Bosc"): #F5F6F2 canvas · #FFFFFF paper · #EDF0EA subtil · #163020 bosc profund
+ */
 export function getThemeClasses(darkMode: boolean): ThemeClasses {
   if (darkMode) {
     return {
-      bg: 'bg-[#060c05] text-white',
-      card: 'bg-[#0d190a]/85 md:backdrop-blur-xl border-white/[0.09] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_18px_40px_-15px_rgba(0,0,0,0.75)]',
-      cardHover:
-        'hover:border-yellow-400/45 hover:bg-[#11210d]/90 hover:shadow-[inset_0_1px_0_0_rgba(250,204,21,0.22),0_20px_45px_-12px_rgba(250,204,21,0.12)] hover:-translate-y-0.5',
-      subCard:
-        'bg-white/[0.03] border-white/[0.08] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]',
+      bg: 'bg-[#090C0A] text-[#F4F6F3]',
+      card: 'bg-[#111613] border-white/[0.085] shadow-[0_1px_0_0_rgba(255,255,255,0.03)]',
+      cardHover: 'hover:border-white/[0.18] hover:bg-[#151C18]',
+      subCard: 'bg-[#0D120F] border-white/[0.07]',
+      heroSurface:
+        'bg-gradient-to-br from-[#131C16] via-[#101612] to-[#0C110E] border-white/[0.1] shadow-[0_18px_40px_-24px_rgba(0,0,0,0.85)]',
+      heroSubCard: 'bg-[#0A0F0C]/85 border-white/[0.08]',
       input:
-        'bg-[#091207]/95 border-white/[0.14] text-white placeholder-white/45 focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20',
-      option: 'bg-[#0d190a] text-white',
-      muted: 'text-white/65',
-      header: 'bg-[#070f06]/90 border-white/[0.08] shadow-[0_8px_32px_rgba(0,0,0,0.55)]',
-      pill: 'bg-white/[0.06] border-white/[0.12] text-white/90',
-      divider: 'border-white/10',
-      divideList: 'divide-white/10',
-      accentText: 'text-yellow-400',
-      accentBadge: 'bg-yellow-400/15 border border-yellow-400/25 text-yellow-300',
+        'bg-[#0C110E] border-white/[0.12] text-[#F4F6F3] placeholder-[#8F9E93]/70 focus:border-[#EAB308] focus:ring-2 focus:ring-[#EAB308]/20',
+      option: 'bg-[#111613] text-[#F4F6F3]',
+      muted: 'text-[#8F9E93]',
+      header: 'bg-[#090C0A]/92 border-white/[0.08]',
+      pill: 'bg-[#161D19] border-white/[0.1] text-[#E4EAE5]',
+      divider: 'border-white/[0.08]',
+      divideList: 'divide-white/[0.07]',
+      accentText: 'text-[#EAB308]',
+      accentBadge: 'bg-[#EAB308]/12 border border-[#EAB308]/25 text-[#FACC15]',
       incomeText: 'text-emerald-400',
       expenseText: 'text-rose-400',
       amberText: 'text-amber-300',
       roseText: 'text-rose-300',
       emeraldText: 'text-emerald-300',
       skyText: 'text-sky-400',
-      subtleHover: 'hover:bg-white/[0.05]',
+      subtleHover: 'hover:bg-white/[0.04]',
+      primaryBtn:
+        'bg-[#EAB308] hover:bg-[#FACC15] text-[#0D130F] font-bold shadow-[0_1px_2px_rgba(0,0,0,0.4)]',
+      secondaryBtn:
+        'bg-[#171F1A] hover:bg-[#1E2822] border border-white/[0.11] text-[#E8EEE9] font-semibold',
+      whatsappBtn:
+        'bg-emerald-500/10 hover:bg-emerald-500/18 border border-emerald-400/25 text-emerald-300 font-semibold',
       warningBtn:
-        'bg-yellow-400/15 hover:bg-yellow-400/25 border border-yellow-400/40 text-yellow-300',
+        'bg-[#EAB308]/12 hover:bg-[#EAB308]/20 border border-[#EAB308]/30 text-[#FACC15]',
+      sidebarSurface:
+        'bg-[#101612]/96 border-white/[0.11] shadow-[0_24px_56px_-12px_rgba(0,0,0,0.85)]',
+      bottomNavSurface:
+        'bg-[#0B100D]/96 border-white/[0.11] shadow-[0_-10px_28px_rgba(0,0,0,0.55)]',
     };
   }
 
   return {
-    bg: 'bg-[#f2f6f0] text-[#14200f]',
-    card: 'bg-white/95 md:backdrop-blur-xl border-[#d4e2cf] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.9),0_12px_30px_-10px_rgba(20,32,15,0.08)]',
-    cardHover: 'hover:border-amber-500/50 hover:bg-white hover:-translate-y-0.5',
-    subCard: 'bg-[#f7faf5] border-[#dce6d7]',
+    bg: 'bg-[#F5F6F2] text-[#121B14]',
+    card: 'bg-white border-[#E1E6DE] shadow-[0_1px_2px_rgba(18,27,20,0.04)]',
+    cardHover: 'hover:border-[#C5D1C1] hover:bg-[#FCFDFB]',
+    subCard: 'bg-[#F3F5F0] border-[#E3E8DF]',
+    heroSurface:
+      'bg-gradient-to-br from-white via-[#FBFDF9] to-[#EFF4EC] border-[#D8E1D4] shadow-[0_8px_30px_-18px_rgba(22,48,32,0.14)]',
+    heroSubCard: 'bg-white border-[#E1E6DE] shadow-[0_1px_2px_rgba(18,27,20,0.03)]',
     input:
-      'bg-white border-[#c2d4bc] text-[#14200f] placeholder-[#14200f]/45 focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20',
-    option: 'bg-white text-[#14200f]',
-    muted: 'text-[#31452a]/75',
-    header: 'bg-white/90 border-[#dce6d7] shadow-sm',
-    pill: 'bg-[#ebf2e8] border-[#c8dac2] text-[#14200f]',
-    divider: 'border-[#dce6d7]',
-    divideList: 'divide-[#dce6d7]',
-    accentText: 'text-amber-800',
-    accentBadge: 'bg-amber-500/15 border border-amber-600/25 text-amber-900',
+      'bg-white border-[#CFD8CB] text-[#121B14] placeholder-[#556459]/60 focus:border-[#163020] focus:ring-2 focus:ring-[#163020]/15',
+    option: 'bg-white text-[#121B14]',
+    muted: 'text-[#556459]',
+    header: 'bg-[#F5F6F2]/92 border-[#E1E6DE]',
+    pill: 'bg-white border-[#D9E0D5] text-[#1D2B20]',
+    divider: 'border-[#E4E9E1]',
+    divideList: 'divide-[#E9EDE6]',
+    accentText: 'text-[#A16207]',
+    accentBadge: 'bg-[#FEF3C7] border border-[#F59E0B]/30 text-[#92400E]',
     incomeText: 'text-emerald-700',
     expenseText: 'text-rose-700',
     amberText: 'text-amber-800',
     roseText: 'text-rose-700',
     emeraldText: 'text-emerald-800',
     skyText: 'text-sky-700',
-    subtleHover: 'hover:bg-[#14200f]/[0.04]',
+    subtleHover: 'hover:bg-[#121B14]/[0.035]',
+    primaryBtn:
+      'bg-[#163020] hover:bg-[#1E422C] text-[#FACC15] font-bold shadow-[0_1px_2px_rgba(18,27,20,0.12)]',
+    secondaryBtn:
+      'bg-white hover:bg-[#EDF0EA] border border-[#D4DCD0] text-[#162218] font-semibold',
+    whatsappBtn:
+      'bg-emerald-600/8 hover:bg-emerald-600/14 border border-emerald-700/20 text-emerald-800 font-semibold',
     warningBtn:
-      'bg-amber-500/15 hover:bg-amber-500/25 border border-amber-600/35 text-amber-900',
+      'bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/35 text-[#92400E]',
+    sidebarSurface:
+      'bg-white/98 border-[#D7DFD3] shadow-[0_20px_48px_-12px_rgba(18,27,20,0.18)]',
+    bottomNavSurface:
+      'bg-white/96 border-[#DCE3D8] shadow-[0_-8px_24px_rgba(18,27,20,0.08)]',
   };
 }

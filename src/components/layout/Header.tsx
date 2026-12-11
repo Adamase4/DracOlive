@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   Camera,
@@ -6,6 +6,7 @@ import {
   CloudOff,
   Lock,
   Moon,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -52,201 +53,316 @@ export const Header: React.FC<HeaderProps> = ({
   onNewMovement,
   onToggleDarkMode,
 }) => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [mobileMenuOpen]);
+
+  const statusDotColor =
+    fbStatus === 'error'
+      ? 'bg-rose-500'
+      : hasPinProtection && !canEdit
+      ? 'bg-amber-400'
+      : fbStatus === 'synced'
+      ? 'bg-emerald-400'
+      : 'bg-amber-400';
+
   return (
     <header
-      className={`sticky top-0 z-40 w-full border-b backdrop-blur-2xl no-print transition-colors duration-300 ${theme.header}`}
+      className={`sticky top-0 z-40 w-full border-b backdrop-blur-xl no-print transition-colors duration-200 ${theme.header}`}
     >
-      <div className="w-full px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 sm:gap-x-3 gap-y-2">
-        {/* Esquerra: Emblema i Títol */}
+      <div className="w-full px-3 sm:px-6 h-14 sm:h-15 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Esquerra: Marca */}
         <button
           type="button"
           onClick={() => onSelectTab('portada')}
-          className="order-1 flex items-center gap-2.5 sm:gap-3 text-left group cursor-pointer min-w-0 flex-1 sm:flex-none"
+          className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0 shrink-0"
         >
           <DracEmblem size="md" />
           <div className="min-w-0">
-            <div className="font-display font-black text-sm sm:text-lg leading-tight tracking-tight group-hover:text-yellow-400 transition-colors truncate">
-              El Tresor del <span className={darkMode ? 'text-yellow-400' : 'text-amber-700'}>Drac</span>
+            <div className="font-display font-bold text-[15px] sm:text-base leading-tight tracking-tight truncate">
+              <span className="sm:hidden">Tresor Drac</span>
+              <span className="hidden sm:inline">El Tresor del Drac</span>
             </div>
-            <div className={`text-[11px] font-semibold hidden sm:block ${theme.muted}`}>
-              Portal de Tresoreria
+            <div className={`text-[11px] font-medium hidden md:block ${theme.muted}`}>
+              Portal de tresoreria
             </div>
           </div>
         </button>
 
-        {/* Centre: Buscador Spotlight (⌘K) en pantalles grans */}
+        {/* Centre: Buscador Spotlight (⌘K) en escriptori */}
         <button
           type="button"
           onClick={onOpenSpotlight}
-          className={`hidden lg:flex lg:order-2 items-center justify-between gap-4 w-72 xl:w-96 px-3.5 py-2 rounded-xl border text-xs transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
+          className={`hidden lg:flex items-center justify-between gap-4 w-72 xl:w-96 px-3.5 py-2 rounded-xl border text-xs transition cursor-pointer ${theme.pill} hover:border-[#EAB308]/50`}
         >
           <span className={`flex items-center gap-2 truncate ${theme.muted}`}>
-            <Search className="w-3.5 h-3.5 text-yellow-500 shrink-0" />
-            <span>Cercar moviments, actes o eina...</span>
+            <Search className="w-3.5 h-3.5 shrink-0" />
+            <span>Cercar moviments, actes o eines...</span>
           </span>
           <kbd
-            className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold shrink-0 ${
+            className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${
               darkMode
-                ? 'bg-white/10 border-white/15 text-yellow-300'
-                : 'bg-white border-[#cfe0c9] text-amber-800'
+                ? 'bg-white/[0.06] border-white/[0.1] text-[#8F9E93]'
+                : 'bg-[#F3F5F0] border-[#D9E0D5] text-[#556459]'
             }`}
           >
             ⌘K
           </kbd>
         </button>
 
-        {/* Controls dreta: en mòbil es reparteixen netament en 2 files (0 overflow fins a 320px) i en >= sm en 1 fila */}
-        <div className="contents sm:flex sm:order-3 sm:items-center sm:gap-2 sm:shrink-0">
-          {/* Fila 2 en mòbil (< sm): Cerca, Exercici, Núvol, PIN */}
-          <div
-            className={`order-3 sm:order-1 w-full sm:w-auto flex items-center justify-between sm:justify-end gap-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 ${theme.divider}`}
-          >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
-                onClick={onOpenSpotlight}
-                aria-label="Cerca ràpida"
-                className={`lg:hidden p-2 rounded-xl border transition cursor-pointer shrink-0 ${theme.pill} hover:border-yellow-400/50`}
-                title="Cerca ràpida (⌘K)"
+        {/* Dreta: Controls unificats (1 fila neta tant en mòbil com en escriptori) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Selector d'Exercici Anual */}
+          <div className={`inline-flex items-center rounded-xl border overflow-hidden h-9 ${theme.pill}`}>
+            <div className="flex items-center gap-1.5 pl-2.5 pr-1 text-xs font-bold">
+              <Calendar className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${theme.muted}`} />
+              <select
+                id="header-year-select"
+                name="selectedYear"
+                value={selectedYear}
+                onChange={(e) => onChangeYear(e.target.value)}
+                aria-label="Seleccionar exercici"
+                className="bg-transparent font-bold outline-none cursor-pointer pr-0.5 text-xs"
               >
-                <Search className="w-4 h-4 text-yellow-500" />
-              </button>
-
-              {/* Selector d'Exercici Anual + Botó (+) */}
-              <div className={`inline-flex items-center rounded-xl border overflow-hidden shrink-0 ${theme.pill}`}>
-                <div className="flex items-center gap-1 pl-2 sm:pl-2.5 pr-1 py-1.5 text-xs font-extrabold">
-                  <Calendar className="w-3.5 h-3.5 text-yellow-500 shrink-0" />
-                  <select
-                    id="header-year-select"
-                    name="selectedYear"
-                    value={selectedYear}
-                    onChange={(e) => onChangeYear(e.target.value)}
-                    aria-label="Seleccionar exercici"
-                    className="bg-transparent font-extrabold outline-none cursor-pointer pr-0.5 sm:pr-1 text-xs"
-                  >
-                    <option value="Tots" className={theme.option}>
-                      Tots
-                    </option>
-                    {yearsList.map((yr) => (
-                      <option key={yr} value={yr} className={theme.option}>
-                        {yr}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  onClick={onAddYear}
-                  aria-label="Afegir nou exercici anual"
-                  className={`px-1.5 sm:px-2 py-1.5 border-l hover:bg-yellow-400/20 ${theme.accentText} transition cursor-pointer ${theme.divider}`}
-                  title="Afegir nou exercici anual"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
+                <option value="Tots" className={theme.option}>
+                  Tots
+                </option>
+                {yearsList.map((yr) => (
+                  <option key={yr} value={yr} className={theme.option}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
             </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {/* Estat Núvol Firebase */}
-              <button
-                type="button"
-                onClick={onOpenCloud}
-                aria-label="Estat de sincronització amb Firebase"
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                  fbStatus === 'synced'
-                    ? darkMode
-                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
-                      : 'bg-emerald-500/15 border-emerald-600/35 text-emerald-800'
-                    : fbStatus === 'connecting'
-                    ? darkMode
-                      ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
-                      : 'bg-amber-500/15 border-amber-600/35 text-amber-800'
-                    : fbStatus === 'error'
-                    ? 'bg-rose-500/15 border-rose-400/40 text-rose-500'
-                    : `${theme.pill} hover:border-yellow-400/50`
-                }`}
-                title="Estat de sincronització amb Firebase"
-              >
-                {fbStatus === 'synced' ? (
-                  <>
-                    <Cloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    <span className="inline sm:hidden md:inline">Núvol</span>
-                  </>
-                ) : fbStatus === 'connecting' ? (
-                  <>
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span className="inline sm:hidden md:inline">Connectant</span>
-                  </>
-                ) : (
-                  <>
-                    <CloudOff className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                    <span className="inline sm:hidden md:inline">Local</span>
-                  </>
-                )}
-              </button>
-
-              {/* Seguretat PIN */}
-              <button
-                type="button"
-                onClick={onOpenPin}
-                aria-label={hasPinProtection ? 'Gestionar o desbloquejar PIN' : 'Configurar PIN de seguretat'}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
-                  hasPinProtection && !canEdit
-                    ? darkMode
-                      ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
-                      : 'bg-amber-500/15 border-amber-600/35 text-amber-800'
-                    : `${theme.pill} hover:border-yellow-400/50`
-                }`}
-                title={
-                  hasPinProtection
-                    ? canEdit
-                      ? 'Sessió desbloquejada (Gestionar PIN)'
-                      : 'Bloquejat amb PIN (Desbloquejar)'
-                    : 'Configurar PIN de seguretat'
-                }
-              >
-                {hasPinProtection && !canEdit ? (
-                  <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                ) : (
-                  <Unlock className="w-3.5 h-3.5 text-yellow-500 shrink-0" />
-                )}
-                <span className="inline sm:hidden xl:inline">PIN</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Fila 1 dreta en mòbil (< sm): Tiquet, + Nou moviment, Tema */}
-          <div className="order-2 sm:order-2 flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={onOpenReceiptCapture}
-              aria-label="Capturar foto de tiquet"
-              className={`inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
-              title="Capturar o pujar foto de tiquet"
+              onClick={onAddYear}
+              aria-label="Afegir nou exercici anual"
+              className={`h-full px-2 border-l transition cursor-pointer ${theme.divider} ${theme.subtleHover} ${theme.muted} hover:text-current`}
+              title="Afegir nou exercici anual"
             >
-              <Camera className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-yellow-500 shrink-0" />
-              <span className="hidden xl:inline">Tiquet</span>
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Càpsula unificada d'utilitats en >= sm (sense 6 caixes disperses) */}
+          <div className={`hidden sm:inline-flex items-center rounded-xl border h-9 p-0.5 gap-0.5 ${theme.pill}`}>
+            <button
+              type="button"
+              onClick={onOpenSpotlight}
+              aria-label="Cerca ràpida"
+              title="Cerca ràpida (⌘K)"
+              className={`lg:hidden h-8 w-8 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${theme.subtleHover}`}
+            >
+              <Search className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
-              onClick={onNewMovement}
-              aria-label="Registrar nou moviment"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-300 hover:from-yellow-300 hover:to-yellow-200 text-[#14200f] font-extrabold text-xs shadow-[0_6px_20px_rgba(250,204,21,0.28)] border border-yellow-200/80 transition cursor-pointer"
+              onClick={onOpenCloud}
+              aria-label="Estat de sincronització amb Firebase"
+              title="Sincronització amb Firebase"
+              className={`h-8 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${theme.subtleHover}`}
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline">Nou moviment</span>
+              {fbStatus === 'synced' ? (
+                <Cloud className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              ) : fbStatus === 'connecting' ? (
+                <RefreshCw className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" />
+              ) : (
+                <CloudOff className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              )}
+              <span className="hidden xl:inline">
+                {fbStatus === 'synced' ? 'Núvol' : fbStatus === 'connecting' ? 'Connectant' : 'Local'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenPin}
+              aria-label={hasPinProtection ? 'Gestionar o desbloquejar PIN' : 'Configurar PIN'}
+              title={
+                hasPinProtection
+                  ? canEdit
+                    ? 'Sessió desbloquejada (Gestionar PIN)'
+                    : 'Bloquejat amb PIN'
+                  : 'Configurar PIN'
+              }
+              className={`h-8 px-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${theme.subtleHover}`}
+            >
+              {hasPinProtection && !canEdit ? (
+                <Lock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              ) : (
+                <Unlock className={`w-3.5 h-3.5 shrink-0 ${theme.muted}`} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenReceiptCapture}
+              aria-label="Capturar foto de tiquet"
+              title="Capturar o pujar foto de tiquet"
+              className={`h-8 px-2 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold transition cursor-pointer ${theme.subtleHover}`}
+            >
+              <Camera className={`w-3.5 h-3.5 shrink-0 ${theme.muted}`} />
+              <span className="hidden xl:inline">Tiquet</span>
             </button>
 
             <button
               type="button"
               onClick={onToggleDarkMode}
               aria-label={darkMode ? 'Canviar a mode clar' : 'Canviar a mode fosc'}
-              className={`p-2 rounded-xl border transition cursor-pointer ${theme.pill} hover:border-yellow-400/50`}
-              title={darkMode ? 'Canviar a mode clar' : 'Canviar a mode fosc'}
+              title={darkMode ? 'Mode clar' : 'Mode fosc'}
+              className={`h-8 w-8 rounded-lg inline-flex items-center justify-center transition cursor-pointer ${theme.subtleHover}`}
             >
-              {darkMode ? <Sun className="w-4 h-4 text-yellow-400" /> : <Moon className="w-4 h-4 text-[#14200f]" />}
+              {darkMode ? (
+                <Sun className="w-3.5 h-3.5 text-[#EAB308]" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-[#163020]" />
+              )}
             </button>
+          </div>
+
+          {/* CTA Primari únic global */}
+          <button
+            type="button"
+            onClick={onNewMovement}
+            aria-label="Registrar nou moviment"
+            className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-xl text-xs transition cursor-pointer ${theme.primaryBtn}`}
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span className="hidden sm:inline">Nou moviment</span>
+          </button>
+
+          {/* Menú compacte d'utilitats en mòbil (< sm) */}
+          <div className="relative sm:hidden" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Obrir opcions i eines"
+              aria-expanded={mobileMenuOpen}
+              className={`relative h-9 w-9 rounded-xl border inline-flex items-center justify-center transition cursor-pointer ${theme.pill}`}
+            >
+              <MoreHorizontal className="w-4 h-4" />
+              <span
+                className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${statusDotColor}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {mobileMenuOpen && (
+              <div
+                className={`absolute right-0 mt-2 w-56 rounded-2xl border p-1.5 space-y-0.5 z-50 animate-view-enter ${theme.sidebarSurface}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenSpotlight();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${theme.subtleHover}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Search className="w-4 h-4 text-[#EAB308]" />
+                    <span>Cerca ràpida</span>
+                  </span>
+                  <span className={`text-[10px] ${theme.muted}`}>⌘K</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenReceiptCapture();
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${theme.subtleHover}`}
+                >
+                  <Camera className="w-4 h-4 text-[#EAB308]" />
+                  <span>Capturar foto de tiquet</span>
+                </button>
+
+                <div className={`my-1 border-t ${theme.divider}`} />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenCloud();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${theme.subtleHover}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {fbStatus === 'synced' ? (
+                      <Cloud className="w-4 h-4 text-emerald-500" />
+                    ) : (
+                      <CloudOff className="w-4 h-4 text-amber-500" />
+                    )}
+                    <span>Núvol Firebase</span>
+                  </span>
+                  <span className={`text-[10px] font-bold ${fbStatus === 'synced' ? theme.incomeText : theme.amberText}`}>
+                    {fbStatus === 'synced' ? 'Actiu' : 'Local'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenPin();
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${theme.subtleHover}`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    {hasPinProtection && !canEdit ? (
+                      <Lock className="w-4 h-4 text-amber-500" />
+                    ) : (
+                      <Unlock className={`w-4 h-4 ${theme.muted}`} />
+                    )}
+                    <span>Seguretat PIN</span>
+                  </span>
+                  <span className={`text-[10px] font-bold ${canEdit ? theme.incomeText : theme.amberText}`}>
+                    {canEdit ? 'Obert' : 'Bloquejat'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onToggleDarkMode();
+                  }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${theme.subtleHover}`}
+                >
+                  {darkMode ? (
+                    <>
+                      <Sun className="w-4 h-4 text-[#EAB308]" />
+                      <span>Canviar a mode clar</span>
+                    </>
+                  ) : (
+                    <>
+                      <Moon className="w-4 h-4 text-[#163020]" />
+                      <span>Canviar a mode fosc</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

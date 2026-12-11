@@ -18,7 +18,10 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const total = data.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
-  const radius = 68;
+
+  // Diàmetre interior generós (150px dins viewBox 220×220) per evitar qualsevol col·lisió amb imports llargs
+  const radius = 84;
+  const strokeWidth = 17;
   const circumference = 2 * Math.PI * radius;
 
   const segments = data.reduce<
@@ -36,7 +39,7 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
     const prevOffset = idx > 0 ? acc[idx - 1].nextOffset : 0;
     const ratio = total > 0 ? item.value / total : 0;
     const arcLen = ratio * circumference;
-    const length = Math.max(0, arcLen - (data.length > 1 ? 3 : 0));
+    const length = Math.max(0, arcLen - (data.length > 1 ? 3.5 : 0));
     acc.push({
       ...item,
       idx,
@@ -50,56 +53,62 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
   }, []);
 
   const activeSeg = hoveredIdx !== null ? segments[hoveredIdx] : null;
+  const centerAmount = activeSeg ? activeSeg.value : totalDespeses;
 
   return (
-    <div className="flex flex-col justify-between flex-1 gap-3">
+    <div className="flex flex-col justify-between flex-1 gap-4">
       <div className="h-56 w-full relative flex items-center justify-center">
         <svg
-          viewBox="0 0 200 200"
-          className="w-48 h-48 -rotate-90"
+          viewBox="0 0 220 220"
+          className="w-52 h-52 -rotate-90"
           role="img"
           aria-label="Distribució de Despeses per Categoria"
         >
           <circle
-            cx="100"
-            cy="100"
+            cx="110"
+            cy="110"
             r={radius}
             fill="none"
-            stroke={darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(20,32,15,0.08)'}
-            strokeWidth="22"
+            stroke={darkMode ? 'rgba(255,255,255,0.06)' : '#E7ECE4'}
+            strokeWidth={strokeWidth}
           />
           {segments.map((seg) => (
             <circle
               key={seg.name}
-              cx="100"
-              cy="100"
+              cx="110"
+              cy="110"
               r={radius}
               fill="none"
               stroke={seg.color}
-              strokeWidth={hoveredIdx === seg.idx ? '26' : '22'}
+              strokeWidth={hoveredIdx === seg.idx ? strokeWidth + 3 : strokeWidth}
               strokeDasharray={seg.dasharray}
               strokeDashoffset={seg.dashoffset}
               strokeLinecap="butt"
-              opacity={hoveredIdx === null || hoveredIdx === seg.idx ? 1 : 0.35}
+              opacity={hoveredIdx === null || hoveredIdx === seg.idx ? 1 : 0.32}
               onMouseEnter={() => setHoveredIdx(seg.idx)}
               onMouseLeave={() => setHoveredIdx(null)}
               onClick={() => setHoveredIdx((prev) => (prev === seg.idx ? null : seg.idx))}
-              className="cursor-pointer transition-all duration-200"
+              className="cursor-pointer transition-all duration-150"
             />
           ))}
         </svg>
 
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-8">
-          <span className={`text-[10px] font-extrabold uppercase tracking-widest truncate max-w-[120px] ${theme.muted}`}>
-            {activeSeg ? `${activeSeg.name} (${activeSeg.percent}%)` : 'Despesa Total'}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-10">
+          <span className={`text-[11px] font-semibold truncate max-w-[130px] ${theme.muted}`}>
+            {activeSeg ? `${activeSeg.name} (${activeSeg.percent}%)` : 'Despesa total'}
           </span>
-          <span className={`font-display font-black text-base sm:text-lg num-tabular mt-0.5 ${theme.expenseText}`}>
-            {formatNegEUR(activeSeg ? activeSeg.value : totalDespeses)}
+          <span
+            className={`font-display font-bold text-base num-tabular mt-0.5 ${
+              centerAmount === 0 ? theme.muted : theme.expenseText
+            }`}
+          >
+            {formatNegEUR(centerAmount)}
           </span>
         </div>
       </div>
 
-      <div className={`grid grid-cols-2 gap-x-4 gap-y-2 pt-3 border-t text-xs ${theme.divider}`}>
+      {/* Llegenda: 1 columna en mòbil estret (sense truncar noms), 2 columnes en >= sm */}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 pt-3 border-t text-xs ${theme.divider}`}>
         {segments.slice(0, 6).map((cat) => (
           <button
             key={cat.name}
@@ -107,18 +116,18 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
             onMouseEnter={() => setHoveredIdx(cat.idx)}
             onMouseLeave={() => setHoveredIdx(null)}
             onClick={() => setHoveredIdx((prev) => (prev === cat.idx ? null : cat.idx))}
-            className={`flex items-center justify-between gap-2 min-w-0 rounded-lg px-1.5 py-0.5 transition cursor-pointer text-left ${
-              hoveredIdx === cat.idx ? (darkMode ? 'bg-white/10' : 'bg-black/5') : ''
+            className={`flex items-center justify-between gap-2 min-w-0 rounded-lg px-2 py-1 transition cursor-pointer text-left ${
+              hoveredIdx === cat.idx ? (darkMode ? 'bg-white/[0.07]' : 'bg-[#EDF0EA]') : ''
             }`}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
                 style={{ backgroundColor: cat.color }}
               />
-              <span className="truncate font-semibold">{cat.name}</span>
+              <span className="truncate font-medium">{cat.name}</span>
             </div>
-            <span className={`font-bold num-tabular shrink-0 ${theme.expenseText}`}>
+            <span className={`font-semibold num-tabular shrink-0 ${theme.expenseText}`}>
               {formatNegEUR(cat.value)}
             </span>
           </button>

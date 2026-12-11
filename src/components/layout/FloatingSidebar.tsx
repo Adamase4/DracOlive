@@ -63,144 +63,152 @@ export const FloatingSidebar: React.FC<FloatingSidebarProps> = ({
   ];
 
   return (
-    <aside
-      aria-label="Navegació principal"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className={`hidden md:flex flex-col shrink-0 fixed left-4 top-24 z-40 transition-all duration-300 ease-out no-print ${
-        isExpanded ? 'w-64' : 'w-[66px]'
-      }`}
-    >
-      <div
-        className={`rounded-3xl border p-3 space-y-2 transition-all duration-300 backdrop-blur-2xl ${
-          darkMode
-            ? 'bg-[#0b1709]/92 border-yellow-400/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_25px_55px_-12px_rgba(0,0,0,0.85)]'
-            : 'bg-white/95 border-amber-500/35 shadow-2xl shadow-black/15'
+    <>
+      {/* Velo subtil quan el menú s'expandeix sobre el contingut en escriptori */}
+      {isExpanded && (
+        <div
+          aria-hidden="true"
+          onClick={() => {
+            setPinned(false);
+            setHovered(false);
+          }}
+          className={`hidden md:block fixed inset-0 z-30 transition-opacity duration-200 no-print ${
+            darkMode ? 'bg-black/30 backdrop-blur-[1px]' : 'bg-[#121B14]/12 backdrop-blur-[1px]'
+          }`}
+        />
+      )}
+
+      <aside
+        aria-label="Navegació principal"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        className={`hidden md:flex flex-col shrink-0 fixed left-4 top-20 z-40 transition-all duration-250 ease-out no-print ${
+          isExpanded ? 'w-64' : 'w-[62px]'
         }`}
       >
-        <div className="flex items-center justify-between px-1.5 py-1 min-h-[28px]">
-          {isExpanded ? (
-            <>
-              <span className={`text-[10px] font-extrabold uppercase tracking-[0.18em] whitespace-nowrap ${theme.muted}`}>
-                Navegació
-              </span>
+        <div className={`rounded-2xl border p-2.5 space-y-2 transition-all duration-250 ${theme.sidebarSurface}`}>
+          <div className="flex items-center justify-between px-1.5 py-1 min-h-[26px]">
+            {isExpanded ? (
+              <>
+                <span className={`text-[11px] font-semibold whitespace-nowrap ${theme.muted}`}>
+                  Navegació
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPinned((v) => !v);
+                    if (pinned) setHovered(false);
+                  }}
+                  aria-label={pinned ? 'Desfixar menú lateral' : 'Fixar menú lateral'}
+                  title={pinned ? 'Desfixar menú' : 'Fixar menú obert'}
+                  className={`p-1 rounded-lg border text-[10px] cursor-pointer transition ${
+                    pinned ? theme.accentBadge : theme.pill
+                  }`}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setPinned((v) => !v);
-                  if (pinned) setHovered(false);
-                }}
-                aria-label={pinned ? 'Desfixar menú lateral' : 'Fixar menú lateral'}
-                title={pinned ? 'Desfixar menú' : 'Fixar menú obert (tàctil / tauleta)'}
-                className={`p-1 rounded-lg border text-[10px] cursor-pointer transition ${
-                  pinned ? theme.accentBadge : theme.pill
-                }`}
+                onClick={() => setPinned(true)}
+                aria-label="Expandir menú lateral"
+                title="Expandir menú lateral"
+                className="w-full flex items-center justify-center py-0.5 cursor-pointer group"
               >
-                <ChevronLeft className="w-3.5 h-3.5" />
+                <ChevronRight
+                  className={`w-4 h-4 ${theme.muted} group-hover:text-current group-hover:translate-x-0.5 transition-all`}
+                />
               </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setPinned(true)}
-              aria-label="Expandir menú lateral"
-              title="Expandir menú lateral"
-              className="w-full flex items-center justify-center py-0.5 cursor-pointer group"
-            >
-              <ChevronRight className={`w-4 h-4 ${theme.accentText} group-hover:translate-x-0.5 transition-transform`} />
-            </button>
+            )}
+          </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectTab(item.id);
+                    if (!pinned) setHovered(false);
+                  }}
+                  aria-current={active ? 'page' : undefined}
+                  title={!isExpanded ? item.label : undefined}
+                  className={`w-full flex items-center ${
+                    isExpanded ? 'justify-between px-3' : 'justify-center px-0'
+                  } gap-2 py-2.5 rounded-xl text-xs transition-colors duration-150 cursor-pointer relative ${
+                    active
+                      ? theme.primaryBtn
+                      : `${theme.muted} font-medium ${theme.subtleHover} hover:text-current`
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {isExpanded && <span className="truncate whitespace-nowrap">{item.label}</span>}
+                  </div>
+                  {isExpanded && item.badge !== undefined && item.badge !== null && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold num-tabular shrink-0 ${
+                        active
+                          ? darkMode
+                            ? 'bg-black/15 text-[#0D130F]'
+                            : 'bg-white/15 text-[#FACC15]'
+                          : darkMode
+                          ? 'bg-white/[0.08] text-[#C5D0C8]'
+                          : 'bg-[#EDF0EA] text-[#37483B]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {!isExpanded && item.id === 'pendents' && pendingTotalCount > 0 && (
+                    <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {isExpanded && (
+            <div className={`pt-2.5 border-t ${theme.divider} space-y-2`}>
+              <button
+                type="button"
+                onClick={onOpenBarClose}
+                className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs transition cursor-pointer whitespace-nowrap ${theme.secondaryBtn}`}
+              >
+                <Calculator className={`w-3.5 h-3.5 shrink-0 ${theme.accentText}`} />
+                <span>Arqueig de barra</span>
+              </button>
+
+              <div className={`p-3 rounded-xl border ${theme.subCard}`}>
+                <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                  <span className={theme.muted}>Mode d’accés</span>
+                  <span className={canEdit ? theme.incomeText : theme.amberText}>
+                    {canEdit ? 'Tresoreria' : 'Consulta'}
+                  </span>
+                </div>
+                <p className={`text-[11px] leading-relaxed ${theme.muted}`}>
+                  {canEdit
+                    ? 'Edició activa amb sincronització automàtica.'
+                    : 'Mode lectura. Desbloqueja el PIN per editar.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenInstall}
+                className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${theme.subtleHover} ${theme.muted} hover:text-current`}
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span>Instal·lar app mòbil</span>
+              </button>
+            </div>
           )}
         </div>
-
-        <nav className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  onSelectTab(item.id);
-                  if (!pinned) setHovered(false);
-                }}
-                aria-current={active ? 'page' : undefined}
-                title={!isExpanded ? item.label : undefined}
-                className={`w-full flex items-center ${
-                  isExpanded ? 'justify-between px-3' : 'justify-center px-0'
-                } gap-2 py-2.5 rounded-xl text-xs font-bold transition-all duration-200 cursor-pointer relative ${
-                  active
-                    ? 'bg-gradient-to-r from-yellow-400 to-amber-300 text-[#14200f] shadow-[0_6px_18px_rgba(250,204,21,0.3)] border border-yellow-200/70'
-                    : darkMode
-                    ? `${theme.muted} hover:bg-white/[0.06] hover:text-yellow-300`
-                    : `${theme.muted} hover:bg-[#14200f]/[0.06] hover:text-[#14200f]`
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {isExpanded && <span className="truncate whitespace-nowrap">{item.label}</span>}
-                </div>
-                {isExpanded && item.badge !== undefined && item.badge !== null && (
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold num-tabular shrink-0 ${
-                      active
-                        ? 'bg-[#14200f]/15 text-[#14200f]'
-                        : darkMode
-                        ? 'bg-white/10 text-white/80'
-                        : 'bg-[#14200f]/10 text-[#14200f]/80'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-                {!isExpanded && item.id === 'pendents' && pendingTotalCount > 0 && (
-                  <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {isExpanded && (
-          <div className={`pt-3 border-t ${theme.divider} space-y-2 animate-view-enter`}>
-            <button
-              type="button"
-              onClick={onOpenBarClose}
-              className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-extrabold transition cursor-pointer whitespace-nowrap ${
-                darkMode
-                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-400/35 text-emerald-300'
-                  : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-600/30 text-emerald-800'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5 shrink-0" />
-              <span>Arqueig Tancament Barra</span>
-            </button>
-
-            <div className={`p-3 rounded-2xl border ${theme.subCard}`}>
-              <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                <span className={theme.muted}>Rol d’Accés</span>
-                <span className={canEdit ? theme.incomeText : theme.amberText}>
-                  {canEdit ? 'Tresoreria' : 'Consulta'}
-                </span>
-              </div>
-              <p className={`text-[11px] leading-relaxed ${theme.muted}`}>
-                {canEdit
-                  ? 'Edició activa. Tots els canvis es guarden i se sincronitzen.'
-                  : 'Mode lectura. Introdueix el PIN per registrar moviments.'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={onOpenInstall}
-              className={`w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer whitespace-nowrap ${theme.pill} hover:border-yellow-400/50`}
-            >
-              <Smartphone className="w-3.5 h-3.5 text-yellow-500 shrink-0" />
-              <span>Instal·lar App Mòbil</span>
-            </button>
-          </div>
-        )}
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 };
