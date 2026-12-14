@@ -1,19 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export function useToast(durationMs = 3400) {
-  const [toastMessage, setToastMessage] = useState<string>('');
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
+export interface ToastState {
+  message: string;
+  action?: ToastAction;
+}
+
+export function useToast(durationMs = 3800) {
+  const [toast, setToast] = useState<ToastState | null>(null);
   const timerRef = useRef<number | null>(null);
 
+  const dismissToast = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
   const showToast = useCallback(
-    (msg: string) => {
+    (msg: string, action?: ToastAction) => {
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
       }
-      setToastMessage(msg);
+      setToast({ message: msg, action });
+      const effectiveDuration = action ? Math.max(durationMs, 5500) : durationMs;
       timerRef.current = window.setTimeout(() => {
-        setToastMessage('');
+        setToast(null);
         timerRef.current = null;
-      }, durationMs);
+      }, effectiveDuration);
     },
     [durationMs]
   );
@@ -26,5 +45,10 @@ export function useToast(durationMs = 3400) {
     };
   }, []);
 
-  return { toastMessage, showToast };
+  return {
+    toast,
+    toastMessage: toast?.message ?? '',
+    showToast,
+    dismissToast,
+  };
 }

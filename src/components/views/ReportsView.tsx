@@ -1,18 +1,30 @@
 import React, { useState } from 'react';
 import { Cloud, Download, Printer, Share2 } from 'lucide-react';
-import type { ActWithTotals, FirebaseStatus, ThemeClasses, TreasuryStats } from '../../types/treasury';
+import type {
+  ActWithTotals,
+  CategoryBreakdownItem,
+  FirebaseStatus,
+  MonthlyPoint,
+  ThemeClasses,
+  TreasuryStats,
+} from '../../types/treasury';
 import {
   formatEUR,
   formatNegEUR,
   formatPosEUR,
   formatSignedEUR,
 } from '../../utils/formatters';
+import { CategoryDonutChart } from '../charts/CategoryDonutChart';
+import { MonthlyBarChart } from '../charts/MonthlyBarChart';
 
 interface ReportsViewProps {
+  darkMode: boolean;
   theme: ThemeClasses;
   selectedYear: string;
   stats: TreasuryStats;
   actsWithTotals: ActWithTotals[];
+  monthlySeries: MonthlyPoint[];
+  categoryBreakdown: CategoryBreakdownItem[];
   fbStatus: FirebaseStatus;
   onShareWhatsApp: () => void;
   onExportJson: () => void;
@@ -23,10 +35,13 @@ interface ReportsViewProps {
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
+  darkMode,
   theme,
   selectedYear,
   stats,
   actsWithTotals,
+  monthlySeries,
+  categoryBreakdown,
   fbStatus,
   onShareWhatsApp,
   onExportJson,
@@ -143,10 +158,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         </div>
       </div>
 
-      {/* Vista prèvia imprimible de l'Acta */}
-      <div className={`rounded-2xl border p-5 sm:p-6 space-y-5 print-surface ${theme.card}`}>
-        <div className={`flex flex-wrap items-center justify-between gap-2 border-b pb-4 ${theme.divider}`}>
+      {/* Vista prèvia imprimible de l'Acta (fulla executiva elevada en pantalla, 100% blanca en PDF) */}
+      <div
+        className={`relative overflow-hidden rounded-2xl border p-5 sm:p-7 space-y-5 print-surface specular-top animate-stagger ${theme.card} ${
+          darkMode
+            ? 'shadow-[0_26px_64px_-32px_rgba(0,0,0,0.9)]'
+            : 'shadow-[0_22px_54px_-26px_rgba(18,27,20,0.18)]'
+        }`}
+      >
+        <div className={`flex flex-wrap items-start justify-between gap-3 border-b pb-4 ${theme.divider}`}>
           <div>
+            <span
+              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] uppercase tracking-[0.12em] font-bold mb-1.5 no-print ${theme.accentBadge}`}
+            >
+              Document oficial · Assemblea
+            </span>
             <h2 className="font-display font-bold text-xl">
               Resum comptable oficial — El Tresor del Drac
             </h2>
@@ -207,6 +233,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
         </div>
 
+        {/* Gràfics SVG integrats dins l'Acta imprimible */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2">
+          <div className={`lg:col-span-7 rounded-xl border p-4 print-surface ${theme.subCard}`}>
+            <h3 className="font-display font-bold text-xs mb-2">Evolució mensual ({selectedYear})</h3>
+            <MonthlyBarChart data={monthlySeries} darkMode={darkMode} theme={theme} />
+          </div>
+          <div className={`lg:col-span-5 rounded-xl border p-4 print-surface ${theme.subCard}`}>
+            <h3 className="font-display font-bold text-xs mb-2">Distribució de despeses</h3>
+            <CategoryDonutChart
+              data={categoryBreakdown}
+              totalDespeses={stats.despeses}
+              darkMode={darkMode}
+              theme={theme}
+            />
+          </div>
+        </div>
+
         <div className="space-y-2">
           <h3 className="font-display font-bold text-sm">Desglossament per actes i partides</h3>
           <div className="overflow-x-auto custom-scroll">
@@ -252,6 +295,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* Bloc institucional de signatures per a Junta / Assemblea (PDF) */}
+        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 mt-4 border-t ${theme.divider}`}>
+          <div className="space-y-8">
+            <div className={`text-xs font-semibold print-muted ${theme.muted}`}>
+              Confeccionat per · Tresoreria de la Colla
+            </div>
+            <div className={`border-t pt-2 text-[11px] print-muted ${theme.divider} ${theme.muted}`}>
+              Signatura i data ({issuedDateLabel})
+            </div>
+          </div>
+          <div className="space-y-8">
+            <div className={`text-xs font-semibold print-muted ${theme.muted}`}>
+              Vist i plau · Presidència / Junta Directiva
+            </div>
+            <div className={`border-t pt-2 text-[11px] print-muted ${theme.divider} ${theme.muted}`}>
+              Signatura i segell de l’entitat
+            </div>
           </div>
         </div>
       </div>

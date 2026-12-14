@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calculator, Edit3, Plus, Share2, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calculator, Edit3, Plus, Share2, Trash2, TrendingUp } from 'lucide-react';
 import type { ActProject, ActWithTotals, MovementFilters, ThemeClasses } from '../../types/treasury';
 import { buildActWhatsAppText, openWhatsAppWithText } from '../../utils/calculations';
 import {
@@ -63,22 +63,41 @@ export const ActsView: React.FC<ActsViewProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        {actsWithTotals.map((act) => {
-          const progressColor =
+        {actsWithTotals.map((act, idx) => {
+          const progressGradient =
             act.budgetPercent > 100
-              ? 'bg-rose-500'
+              ? 'bg-gradient-to-r from-rose-500 to-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.45)]'
               : act.budgetPercent >= 75
-              ? 'bg-amber-400'
-              : 'bg-emerald-500';
+              ? 'bg-gradient-to-r from-amber-500 to-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.35)]'
+              : 'bg-gradient-to-r from-emerald-600 to-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.35)]';
+
+          const topAccentGradient =
+            act.balanc > 0
+              ? 'from-transparent via-emerald-400/75 to-transparent'
+              : act.balanc < 0
+              ? 'from-transparent via-rose-400/75 to-transparent'
+              : 'from-transparent via-[#EAB308]/60 to-transparent';
+
+          const roiMultiple =
+            act.despeses > 0 && act.ingressos > 0
+              ? Math.round((act.ingressos / act.despeses) * 10) / 10
+              : null;
+          const budgetWarning = act.budget > 0 && act.budgetPercent >= 85;
 
           return (
             <div
               key={act.id}
-              className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition duration-150 ${theme.card} ${theme.cardHover}`}
+              style={{ '--stagger-delay': `${Math.min(idx * 45, 220)}ms` } as React.CSSProperties}
+              className={`relative overflow-hidden rounded-2xl border p-5 flex flex-col justify-between gap-4 transition duration-150 animate-stagger ${theme.card} ${theme.cardHover}`}
             >
+              {/* Línia de signatura superior segons rendibilitat */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r ${topAccentGradient}`}
+              />
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className={`text-[11px] font-semibold num-tabular ${theme.muted}`}>
                       {formatDateShort(act.date)}
                     </span>
@@ -91,6 +110,31 @@ export const ActsView: React.FC<ActsViewProps> = ({
                     >
                       {act.status}
                     </span>
+                    {roiMultiple !== null && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold num-tabular ${
+                          roiMultiple >= 1
+                            ? `bg-emerald-500/10 ${theme.incomeText}`
+                            : `bg-rose-500/10 ${theme.expenseText}`
+                        }`}
+                        title="Relació ingressos / despeses de l'acte"
+                      >
+                        <TrendingUp className="w-2.5 h-2.5" />
+                        Retorn {roiMultiple.toFixed(1).replace('.', ',')}×
+                      </span>
+                    )}
+                    {budgetWarning && (
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          act.budgetPercent > 100
+                            ? `bg-rose-500/12 ${theme.expenseText}`
+                            : `bg-amber-500/12 ${theme.amberText}`
+                        }`}
+                      >
+                        <AlertTriangle className="w-2.5 h-2.5" />
+                        {act.budgetPercent > 100 ? 'Pressupost superat' : '≥85% pressupost'}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -146,14 +190,23 @@ export const ActsView: React.FC<ActsViewProps> = ({
                       </span>
                     </div>
                     <div
-                      className={`w-full h-1.5 rounded-full overflow-hidden ${
+                      className={`relative w-full h-2 rounded-full overflow-hidden ${
                         darkMode ? 'bg-white/[0.08]' : 'bg-[#E2E7DF]'
                       }`}
                     >
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${progressColor}`}
+                        className={`h-full rounded-full transition-all duration-300 ${progressGradient}`}
                         style={{ width: `${Math.min(act.budgetPercent, 100)}%` }}
                       />
+                      {/* Marques subtils de 25%, 50%, 75% per lectura ràpida */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 flex justify-evenly"
+                      >
+                        <span className={`w-px h-full ${darkMode ? 'bg-[#090C0A]/45' : 'bg-white/60'}`} />
+                        <span className={`w-px h-full ${darkMode ? 'bg-[#090C0A]/45' : 'bg-white/60'}`} />
+                        <span className={`w-px h-full ${darkMode ? 'bg-[#090C0A]/45' : 'bg-white/60'}`} />
+                      </div>
                     </div>
                   </div>
                 )}

@@ -2,6 +2,18 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, HandCoins, Share2 } from 'lucide-react';
 import type { Movement, ThemeClasses, TreasuryStats } from '../../types/treasury';
 import { formatDateShort, formatNegEUR } from '../../utils/formatters';
+import { AnimatedAmount } from '../ui/AnimatedAmount';
+
+function getMemberInitials(name: string): string {
+  const parts = (name || 'TR')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return (parts[0] || 'TR').slice(0, 2).toUpperCase();
+}
 
 interface PendingViewProps {
   theme: ThemeClasses;
@@ -41,7 +53,13 @@ export const PendingView: React.FC<PendingViewProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Retorns pendents */}
-        <div className={`rounded-2xl border p-5 flex flex-col gap-4 ${theme.card}`}>
+        <div
+          className={`relative overflow-hidden rounded-2xl border p-5 flex flex-col gap-4 animate-stagger ${theme.card}`}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-amber-400/75 to-transparent"
+          />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <HandCoins
@@ -49,14 +67,26 @@ export const PendingView: React.FC<PendingViewProps> = ({
                   stats.retornsList.length > 0 ? theme.amberText : theme.incomeText
                 }`}
               />
-              <h2 className="font-display font-bold text-base">Retorns pendents a membres</h2>
+              <div>
+                <h2 className="font-display font-bold text-base leading-tight">
+                  Retorns pendents a membres
+                </h2>
+                <span className={`text-[11px] ${theme.muted}`}>
+                  {stats.retornsList.length}{' '}
+                  {stats.retornsList.length === 1 ? 'avançament obert' : 'avançaments oberts'}
+                </span>
+              </div>
             </div>
             <span
-              className={`font-display font-bold num-tabular shrink-0 ${
+              className={`font-display font-bold text-lg num-tabular shrink-0 ${
                 stats.retornsPendentsTotal > 0 ? theme.expenseText : theme.muted
               }`}
             >
-              {formatNegEUR(stats.retornsPendentsTotal)}
+              <AnimatedAmount
+                value={stats.retornsPendentsTotal}
+                formatter={formatNegEUR}
+                splitDecimals
+              />
             </span>
           </div>
 
@@ -76,13 +106,21 @@ export const PendingView: React.FC<PendingViewProps> = ({
                   onClick={() => onSelectMovement(item)}
                   className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer transition ${theme.subCard} hover:border-amber-500/45`}
                 >
-                  <div className="min-w-0">
-                    <div className={`text-[11px] font-semibold ${theme.amberText}`}>
-                      Retornar a {item.member}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      aria-hidden="true"
+                      className={`w-9 h-9 rounded-full border border-amber-500/30 bg-amber-500/12 flex items-center justify-center font-display font-bold text-xs shrink-0 ${theme.amberText}`}
+                    >
+                      {getMemberInitials(item.member)}
                     </div>
-                    <div className="font-semibold text-sm truncate mt-0.5">{item.concept}</div>
-                    <div className={`text-xs truncate ${theme.muted}`}>
-                      {formatDateShort(item.date)} · {item.act}
+                    <div className="min-w-0">
+                      <div className={`text-[11px] font-semibold ${theme.amberText}`}>
+                        Retornar a {item.member}
+                      </div>
+                      <div className="font-semibold text-sm truncate mt-0.5">{item.concept}</div>
+                      <div className={`text-xs truncate ${theme.muted}`}>
+                        {formatDateShort(item.date)} · {item.act}
+                      </div>
                     </div>
                   </div>
                   <div
@@ -116,7 +154,14 @@ export const PendingView: React.FC<PendingViewProps> = ({
         </div>
 
         {/* Factures pendents */}
-        <div className={`rounded-2xl border p-5 flex flex-col gap-4 ${theme.card}`}>
+        <div
+          style={{ '--stagger-delay': '60ms' } as React.CSSProperties}
+          className={`relative overflow-hidden rounded-2xl border p-5 flex flex-col gap-4 animate-stagger ${theme.card}`}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-[2px] bg-gradient-to-r from-transparent via-rose-400/75 to-transparent"
+          />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               {stats.facturesList.length > 0 ? (
@@ -124,14 +169,26 @@ export const PendingView: React.FC<PendingViewProps> = ({
               ) : (
                 <CheckCircle2 className={`w-5 h-5 shrink-0 ${theme.incomeText}`} />
               )}
-              <h2 className="font-display font-bold text-base">Factures pendents de pagar</h2>
+              <div>
+                <h2 className="font-display font-bold text-base leading-tight">
+                  Factures pendents de pagar
+                </h2>
+                <span className={`text-[11px] ${theme.muted}`}>
+                  {stats.facturesList.length}{' '}
+                  {stats.facturesList.length === 1 ? 'factura pendent' : 'factures pendents'}
+                </span>
+              </div>
             </div>
             <span
-              className={`font-display font-bold num-tabular shrink-0 ${
+              className={`font-display font-bold text-lg num-tabular shrink-0 ${
                 stats.facturesPendentsTotal > 0 ? theme.expenseText : theme.muted
               }`}
             >
-              {formatNegEUR(stats.facturesPendentsTotal)}
+              <AnimatedAmount
+                value={stats.facturesPendentsTotal}
+                formatter={formatNegEUR}
+                splitDecimals
+              />
             </span>
           </div>
 

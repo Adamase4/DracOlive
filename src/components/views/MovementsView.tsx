@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDown,
+  ArrowDownLeft,
   ArrowUp,
   ArrowUpDown,
+  ArrowUpRight,
   Calculator,
+  CheckCircle2,
   Clock,
   Download,
   Edit3,
@@ -14,8 +18,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { DEFAULT_EVENT_LABEL, PAYMENT_METHODS } from '../../constants/treasury';
+import { CHART_COLORS, DEFAULT_EVENT_LABEL, MONTH_OPTIONS, PAYMENT_METHODS } from '../../constants/treasury';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { AnimatedAmount } from '../ui/AnimatedAmount';
 import type {
   ActProject,
   FilteredSummary,
@@ -60,10 +65,33 @@ interface MovementsViewProps {
   onDeleteMovement: (mov: Movement) => void;
   onNewMovement: () => void;
   onImportSpreadsheet: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onExportCsv: () => void;
+  onExportCsv: (subset?: Movement[]) => void;
+  onBatchSettle?: (ids: string[]) => void;
 }
 
 const PAGE_STEP = 50;
+
+const CATEGORY_COLOR_MAP: Record<string, string> = {
+  Barres: CHART_COLORS[0],
+  Begudes: CHART_COLORS[1],
+  Material: CHART_COLORS[2],
+  Pirotècnia: CHART_COLORS[3],
+  Transport: CHART_COLORS[4],
+  Furgo: CHART_COLORS[4],
+  Seguretat: CHART_COLORS[5],
+  Subvencions: CHART_COLORS[1],
+  Patrocinis: CHART_COLORS[0],
+  Quotes: CHART_COLORS[3],
+};
+
+function getCategoryColor(category: string): string {
+  if (CATEGORY_COLOR_MAP[category]) return CATEGORY_COLOR_MAP[category];
+  let hash = 0;
+  for (let i = 0; i < category.length; i++) {
+    hash = (hash * 31 + category.charCodeAt(i)) >>> 0;
+  }
+  return CHART_COLORS[hash % CHART_COLORS.length];
+}
 
 export const MovementsView: React.FC<MovementsViewProps> = ({
   darkMode,
@@ -91,11 +119,13 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
   onDeleteMovement,
   onImportSpreadsheet,
   onExportCsv,
+  onBatchSettle,
 }) => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const filterKey = `${selectedYear}|${searchQuery}|${activeFilters.type}|${activeFilters.category}|${activeFilters.act}|${activeFilters.event}|${activeFilters.status}|${activeFilters.payment}|${sortColumn}|${sortDirection}`;
+  const filterKey = `${selectedYear}|${searchQuery}|${activeFilters.type}|${activeFilters.category}|${activeFilters.act}|${activeFilters.event}|${activeFilters.status}|${activeFilters.payment}|${activeFilters.month}|${sortColumn}|${sortDirection}`;
   const [pagination, setPagination] = useState<{ key: string; count: number }>({
     key: filterKey,
     count: PAGE_STEP,
@@ -108,11 +138,33 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
     activeFilters.payment !== 'tots',
     activeFilters.status !== 'tots',
     activeFilters.type !== 'tots',
+    activeFilters.month !== 'tots',
   ].filter(Boolean).length;
 
   const visibleCount = pagination.key === filterKey ? pagination.count : PAGE_STEP;
   const visibleMovements = sortedMovements.slice(0, visibleCount);
   const remaining = sortedMovements.length - visibleMovements.length;
+
+  const visibleIdSet = new Set(visibleMovements.map((m) => m.id));
+  const activeSelectedIds = selectedIds.filter((id) => visibleIdSet.has(id));
+  const selectedMovements = visibleMovements.filter((m) => activeSelectedIds.includes(m.id));
+  const selectedPendingCount = selectedMovements.filter(
+    (m) => m.type === 'despesa' && (m.status === 'pendent' || m.pendingReturn)
+  ).length;
+  const allVisibleSelected =
+    visibleMovements.length > 0 && activeSelectedIds.length === visibleMovements.length;
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleMovements.map((m) => m.id));
+    }
+  };
 
   const quickChip = (active: boolean) =>
     `px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
@@ -147,7 +199,7 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
           </label>
           <button
             type="button"
-            onClick={onExportCsv}
+            onClick={() => onExportCsv()}
             className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs transition cursor-pointer ${theme.secondaryBtn}`}
           >
             <Download className="w-3.5 h-3.5" />
@@ -354,13 +406,29 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
               <option value="pendent" className={theme.option}>Pendents pagar</option>
               <option value="retorn" className={theme.option}>Retorns membres</option>
             </select>
+
+            <select
+              id="filter-month"
+              name="filterMonth"
+              aria-label="Filtrar per mes"
+              value={activeFilters.month}
+              onChange={(e) => onUpdateFilter('month', e.target.value)}
+              className={`px-3 py-2 rounded-xl border font-semibold outline-none ${theme.input}`}
+            >
+              <option value="tots" className={theme.option}>Mes: Tots</option>
+              {MONTH_OPTIONS.map((mo) => (
+                <option key={mo.code} value={mo.code} className={theme.option}>
+                  {mo.label}
+                </option>
+              ))}
+            </select>
           </div>
         )}
       </div>
 
       {/* Cinta compacta de Balanç Net / Filtrat */}
       <div
-        className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 ${
+        className={`rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 specular-top ${
           hasActiveFilters
             ? filteredSummary.net >= 0
               ? 'border-emerald-500/30 bg-emerald-500/8'
@@ -396,7 +464,11 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
               : theme.muted
           }`}
         >
-          {filteredSummary.net === 0 ? formatEUR(0) : formatSignedEUR(filteredSummary.net)}
+          <AnimatedAmount
+            value={filteredSummary.net}
+            formatter={(val) => (Math.abs(val) < 0.005 ? formatEUR(0) : formatSignedEUR(val))}
+            splitDecimals
+          />
         </div>
       </div>
 
@@ -477,7 +549,11 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
 
                   <div className={`flex items-center justify-between gap-2 pt-2 border-t ${theme.divider}`}>
                     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${theme.subCard} ${theme.muted}`}>
+                      <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${theme.subCard} ${theme.muted}`}>
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: getCategoryColor(m.category) }}
+                        />
                         {m.category}
                       </span>
                       <span className={`text-[11px] truncate max-w-[130px] ${theme.muted}`}>
@@ -542,6 +618,17 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                       : 'border-[#E1E6DE] bg-[#F3F5F0] text-[#556459]'
                   }`}
                 >
+                  <th className="py-2.5 pl-4 pr-1 w-9">
+                    <input
+                      id="select-all-movements"
+                      name="selectAllMovements"
+                      type="checkbox"
+                      aria-label="Seleccionar tots els moviments visibles"
+                      checked={allVisibleSelected}
+                      onChange={toggleSelectAllVisible}
+                      className="rounded accent-[#EAB308] cursor-pointer"
+                    />
+                  </th>
                   {(
                     [
                       { key: 'date' as SortColumn, label: 'Data', align: 'left' },
@@ -600,22 +687,59 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
                           onSelectMovement(m);
                         }
                       }}
-                      className={`group cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EAB308] ${theme.subtleHover}`}
+                      className={`group cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#EAB308] ${
+                        activeSelectedIds.includes(m.id)
+                          ? darkMode
+                            ? 'bg-[#EAB308]/[0.07]'
+                            : 'bg-[#163020]/[0.05]'
+                          : theme.subtleHover
+                      }`}
                     >
+                      <td className="py-2.5 pl-4 pr-1 w-9" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Seleccionar ${m.concept}`}
+                          checked={activeSelectedIds.includes(m.id)}
+                          onChange={() => toggleSelectId(m.id)}
+                          className="rounded accent-[#EAB308] cursor-pointer"
+                        />
+                      </td>
                       <td className={`py-2.5 px-4 whitespace-nowrap num-tabular ${theme.muted}`}>
                         {formatDateShort(m.date)}
                       </td>
                       <td className="py-2.5 px-4 max-w-[360px]">
-                        <div className="font-semibold text-[13px] truncate">{m.concept}</div>
-                        <div className={`text-[11px] truncate ${theme.muted}`}>
-                          {m.paymentMethod} · {m.member}
-                          {m.notes ? ` — ${m.notes}` : ''}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            aria-hidden="true"
+                            className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 ${
+                              m.type === 'ingres'
+                                ? 'bg-emerald-500/12 text-emerald-400'
+                                : 'bg-rose-500/12 text-rose-400'
+                            }`}
+                          >
+                            {m.type === 'ingres' ? (
+                              <ArrowDownLeft className="w-3.5 h-3.5" />
+                            ) : (
+                              <ArrowUpRight className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[13px] truncate">{m.concept}</div>
+                            <div className={`text-[11px] truncate ${theme.muted}`}>
+                              {m.paymentMethod} · {m.member}
+                              {m.notes ? ` — ${m.notes}` : ''}
+                            </div>
+                          </div>
                         </div>
                       </td>
                       <td className="py-2.5 px-4">
                         <div className="font-medium truncate max-w-[240px]">{m.act}</div>
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${theme.subCard} ${theme.muted}`}>
+                          <span className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-medium border ${theme.subCard} ${theme.muted}`}>
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: getCategoryColor(m.category) }}
+                            />
                             {m.category}
                           </span>
                           {showEventTag && (
@@ -732,6 +856,59 @@ export const MovementsView: React.FC<MovementsViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Barra flotant d'accions en lot (portal al body per mantenir-se sempre visible al viewport) */}
+      {isDesktop &&
+        activeSelectedIds.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[min(92vw,36rem)] pointer-events-none">
+            <div
+              role="region"
+              aria-label="Accions en lot"
+              className={`pointer-events-auto rounded-2xl border px-4 py-2.5 flex items-center justify-between gap-3 animate-view-enter specular-top ${theme.sidebarSurface} ${
+                darkMode ? 'text-[#F4F6F3]' : 'text-[#121B14]'
+              }`}
+            >
+              <span className="text-xs font-bold num-tabular">
+                {activeSelectedIds.length}{' '}
+                {activeSelectedIds.length === 1 ? 'apunt seleccionat' : 'apunts seleccionats'}
+              </span>
+              <div className="flex items-center gap-2">
+                {selectedPendingCount > 0 && onBatchSettle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onBatchSettle(activeSelectedIds);
+                      setSelectedIds([]);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${theme.whatsappBtn}`}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Liquidar ({selectedPendingCount})</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onExportCsv(selectedMovements)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs cursor-pointer ${theme.secondaryBtn}`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Exportar CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  aria-label="Cancel·lar selecció"
+                  className={`p-1.5 rounded-lg cursor-pointer ${theme.muted} hover:text-current`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

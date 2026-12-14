@@ -86,7 +86,7 @@ export const FloatingSidebar: React.FC<FloatingSidebarProps> = ({
           isExpanded ? 'w-64' : 'w-[62px]'
         }`}
       >
-        <div className={`rounded-2xl border p-2.5 space-y-2 transition-all duration-250 ${theme.sidebarSurface}`}>
+        <div className={`rounded-2xl border p-2.5 space-y-2 transition-all duration-250 specular-top ${theme.sidebarSurface}`}>
           <div className="flex items-center justify-between px-1.5 py-1 min-h-[26px]">
             {isExpanded ? (
               <>
@@ -139,12 +139,24 @@ export const FloatingSidebar: React.FC<FloatingSidebarProps> = ({
                   title={!isExpanded ? item.label : undefined}
                   className={`w-full flex items-center ${
                     isExpanded ? 'justify-between px-3' : 'justify-center px-0'
-                  } gap-2 py-2.5 rounded-xl text-xs transition-colors duration-150 cursor-pointer relative ${
+                  } gap-2 py-2.5 rounded-xl text-xs transition-all duration-150 cursor-pointer relative ${
                     active
-                      ? theme.primaryBtn
-                      : `${theme.muted} font-medium ${theme.subtleHover} hover:text-current`
+                      ? darkMode
+                        ? 'bg-[#EAB308]/14 text-[#FACC15] font-bold border border-[#EAB308]/32 shadow-[0_0_22px_-6px_rgba(234,179,8,0.55)]'
+                        : 'bg-[#163020] text-[#FACC15] font-bold border border-[#163020] shadow-[0_6px_18px_-8px_rgba(22,48,32,0.55)]'
+                      : `${theme.muted} font-medium border border-transparent ${theme.subtleHover} hover:text-current`
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full ${
+                        darkMode
+                          ? 'bg-[#EAB308] shadow-[0_0_10px_rgba(234,179,8,0.85)]'
+                          : 'bg-[#FACC15]'
+                      }`}
+                    />
+                  )}
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon className="w-4 h-4 shrink-0" />
                     {isExpanded && <span className="truncate whitespace-nowrap">{item.label}</span>}
@@ -154,7 +166,7 @@ export const FloatingSidebar: React.FC<FloatingSidebarProps> = ({
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold num-tabular shrink-0 ${
                         active
                           ? darkMode
-                            ? 'bg-black/15 text-[#0D130F]'
+                            ? 'bg-[#EAB308]/20 text-[#FACC15]'
                             : 'bg-white/15 text-[#FACC15]'
                           : darkMode
                           ? 'bg-white/[0.08] text-[#C5D0C8]'

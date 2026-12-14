@@ -48,6 +48,7 @@ export interface MovementFilters {
   event: string;
   status: 'tots' | 'pagat' | 'pendent' | 'retorn';
   payment: string;
+  month: string;
 }
 
 export interface FilteredSummary {
@@ -93,6 +94,23 @@ export interface MonthlyPoint {
   monthIndex: number;
   Ingressos: number;
   Despeses: number;
+}
+
+export interface CashflowPoint {
+  name: string;
+  monthIndex: number;
+  monthCode: string;
+  net: number;
+  cumulative: number;
+  hasActivity: boolean;
+}
+
+export interface YearComparison {
+  prevYear: string;
+  hasPreviousData: boolean;
+  saldoDeltaPct: number | null;
+  ingressosDeltaPct: number | null;
+  despesesDeltaPct: number | null;
 }
 
 export interface CategoryBreakdownItem {

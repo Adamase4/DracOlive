@@ -8,6 +8,7 @@ interface CategoryDonutChartProps {
   totalDespeses: number;
   darkMode: boolean;
   theme: ThemeClasses;
+  onSelectCategory?: (category: string) => void;
 }
 
 export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
@@ -15,6 +16,7 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
   totalDespeses,
   darkMode,
   theme,
+  onSelectCategory,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const total = data.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
@@ -80,22 +82,32 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
               r={radius}
               fill="none"
               stroke={seg.color}
-              strokeWidth={hoveredIdx === seg.idx ? strokeWidth + 3 : strokeWidth}
+              strokeWidth={hoveredIdx === seg.idx ? strokeWidth + 3.5 : strokeWidth}
               strokeDasharray={seg.dasharray}
               strokeDashoffset={seg.dashoffset}
               strokeLinecap="butt"
-              opacity={hoveredIdx === null || hoveredIdx === seg.idx ? 1 : 0.32}
+              opacity={hoveredIdx === null || hoveredIdx === seg.idx ? 1 : 0.28}
+              style={
+                hoveredIdx === seg.idx
+                  ? { filter: `drop-shadow(0 0 8px ${seg.color}66)` }
+                  : undefined
+              }
               onMouseEnter={() => setHoveredIdx(seg.idx)}
               onMouseLeave={() => setHoveredIdx(null)}
-              onClick={() => setHoveredIdx((prev) => (prev === seg.idx ? null : seg.idx))}
+              onClick={() => {
+                if (onSelectCategory) onSelectCategory(seg.name);
+                else setHoveredIdx((prev) => (prev === seg.idx ? null : seg.idx));
+              }}
               className="cursor-pointer transition-all duration-150"
             />
           ))}
         </svg>
 
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-10">
-          <span className={`text-[11px] font-semibold truncate max-w-[130px] ${theme.muted}`}>
-            {activeSeg ? `${activeSeg.name} (${activeSeg.percent}%)` : 'Despesa total'}
+          <span
+            className={`text-[10px] uppercase tracking-[0.09em] font-semibold truncate max-w-[126px] ${theme.muted}`}
+          >
+            {activeSeg ? activeSeg.name : 'Despesa total'}
           </span>
           <span
             className={`font-display font-bold text-base num-tabular mt-0.5 ${
@@ -104,6 +116,17 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
           >
             {formatNegEUR(centerAmount)}
           </span>
+          {activeSeg && (
+            <span
+              className="mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold num-tabular"
+              style={{
+                backgroundColor: `${activeSeg.color}22`,
+                color: activeSeg.color,
+              }}
+            >
+              {activeSeg.percent}% del total
+            </span>
+          )}
         </div>
       </div>
 
@@ -115,7 +138,11 @@ export const CategoryDonutChart: React.FC<CategoryDonutChartProps> = ({
             type="button"
             onMouseEnter={() => setHoveredIdx(cat.idx)}
             onMouseLeave={() => setHoveredIdx(null)}
-            onClick={() => setHoveredIdx((prev) => (prev === cat.idx ? null : cat.idx))}
+            onClick={() => {
+              if (onSelectCategory) onSelectCategory(cat.name);
+              else setHoveredIdx((prev) => (prev === cat.idx ? null : cat.idx));
+            }}
+            title={onSelectCategory ? `Filtrar despeses de ${cat.name}` : undefined}
             className={`flex items-center justify-between gap-2 min-w-0 rounded-lg px-2 py-1 transition cursor-pointer text-left ${
               hoveredIdx === cat.idx ? (darkMode ? 'bg-white/[0.07]' : 'bg-[#EDF0EA]') : ''
             }`}

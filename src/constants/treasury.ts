@@ -21,7 +21,23 @@ export const DEFAULT_FILTERS: MovementFilters = {
   event: 'tots',
   status: 'tots',
   payment: 'tots',
+  month: 'tots',
 };
+
+export const MONTH_OPTIONS = [
+  { code: '01', label: 'Gener' },
+  { code: '02', label: 'Febrer' },
+  { code: '03', label: 'Març' },
+  { code: '04', label: 'Abril' },
+  { code: '05', label: 'Maig' },
+  { code: '06', label: 'Juny' },
+  { code: '07', label: 'Juliol' },
+  { code: '08', label: 'Agost' },
+  { code: '09', label: 'Setembre' },
+  { code: '10', label: 'Octubre' },
+  { code: '11', label: 'Novembre' },
+  { code: '12', label: 'Desembre' },
+] as const;
 
 export const CATEGORIES_INGRES = [
   'Barres',

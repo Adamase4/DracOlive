@@ -33,7 +33,9 @@ import {
   formatPosEUR,
   formatSignedEUR,
 } from '../../utils/formatters';
+import { AnimatedAmount } from '../ui/AnimatedAmount';
 import { MiniSparkline } from '../ui/MiniSparkline';
+import { SpotlightCard } from '../ui/SpotlightCard';
 
 interface PortadaViewProps {
   darkMode: boolean;
@@ -82,8 +84,13 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* HERO COCKPIT EJECUTIVO COMPACTO (adaptat a Mode Fosc i Mode Clar, sense logo duplicat) */}
-      <section className={`rounded-3xl border p-5 sm:p-7 relative overflow-hidden ${theme.heroSurface}`}>
+      {/* HERO COCKPIT EJECUTIVO COMPACTO (Obsidian Precision: specular + spotlight + xifres animades) */}
+      <SpotlightCard
+        as="section"
+        darkMode={darkMode}
+        specular
+        className={`rounded-3xl border p-5 sm:p-7 animate-stagger ${theme.heroSurface}`}
+      >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center">
           {/* Columna Esquerra: Saldo protagonista + Liquiditat + Accions */}
           <div className="lg:col-span-7 space-y-4">
@@ -101,14 +108,21 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
             </div>
 
             <div>
-              <div className={`text-xs sm:text-sm font-medium ${theme.muted}`}>Saldo net disponible</div>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-1">
+              <div className={`text-[11px] uppercase tracking-[0.11em] font-semibold ${theme.muted}`}>
+                Saldo net disponible
+              </div>
+              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mt-1.5">
                 <h1
                   className={`font-display text-4xl sm:text-5xl font-extrabold num-tabular leading-none ${
                     stats.saldo < 0 ? theme.expenseText : ''
                   }`}
                 >
-                  {formatEUR(stats.saldo)}
+                  <AnimatedAmount
+                    value={stats.saldo}
+                    formatter={formatEUR}
+                    splitDecimals
+                    metallic={darkMode && stats.saldo >= 0}
+                  />
                 </h1>
                 <button
                   type="button"
@@ -198,7 +212,7 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
                   stats.ingressos === 0 ? theme.muted : theme.incomeText
                 }`}
               >
-                {formatPosEUR(stats.ingressos)}
+                <AnimatedAmount value={stats.ingressos} formatter={formatPosEUR} splitDecimals />
               </div>
               <div className="mt-2.5">
                 <MiniSparkline values={incomeSpark} strokeColor={darkMode ? '#34d399' : '#059669'} />
@@ -223,7 +237,7 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
                   stats.despeses === 0 ? theme.muted : theme.expenseText
                 }`}
               >
-                {formatNegEUR(stats.despeses)}
+                <AnimatedAmount value={stats.despeses} formatter={formatNegEUR} splitDecimals />
               </div>
               <div className="mt-2.5">
                 <MiniSparkline values={expenseSpark} strokeColor={darkMode ? '#fb7185' : '#e11d48'} />
@@ -235,10 +249,13 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
             </button>
           </div>
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* RADAR D'ATENCIÓ IMMEDIATA */}
-      <section className={`rounded-2xl border p-4 sm:p-6 space-y-4 ${theme.card}`}>
+      <section
+        style={{ '--stagger-delay': '60ms' } as React.CSSProperties}
+        className={`rounded-2xl border p-4 sm:p-6 space-y-4 animate-stagger ${theme.card}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${theme.subCard}`}>
@@ -399,7 +416,10 @@ export const PortadaView: React.FC<PortadaViewProps> = ({
       </section>
 
       {/* ACTES RECENTS */}
-      <section className="space-y-3">
+      <section
+        style={{ '--stagger-delay': '120ms' } as React.CSSProperties}
+        className="space-y-3 animate-stagger"
+      >
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display font-bold text-base">Actes i projectes recents</h2>
           <button

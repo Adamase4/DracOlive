@@ -6,6 +6,7 @@ interface MonthlyBarChartProps {
   data: MonthlyPoint[];
   darkMode: boolean;
   theme: ThemeClasses;
+  onSelectMonth?: (monthCode: string) => void;
 }
 
 /** Calcula un sostre net divisible per 4 perquè les marques de l'eix Y siguin sempre nombres rodons */
@@ -28,7 +29,12 @@ function formatTickValue(val: number): string {
   return String(Math.round(val));
 }
 
-export const MonthlyBarChart: React.FC<MonthlyBarChartProps> = ({ data, darkMode, theme }) => {
+export const MonthlyBarChart: React.FC<MonthlyBarChartProps> = ({
+  data,
+  darkMode,
+  theme,
+  onSelectMonth,
+}) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const rawMax = Math.max(
@@ -87,6 +93,11 @@ export const MonthlyBarChart: React.FC<MonthlyBarChartProps> = ({ data, darkMode
               {hoveredNet === 0 ? formatEUR(0) : formatSignedEUR(hoveredNet)}
             </span>
           </div>
+          {onSelectMonth && (hoveredItem.Ingressos > 0 || hoveredItem.Despeses > 0) && (
+            <div className={`text-[10px] mt-1 pt-1 border-t ${theme.divider} ${theme.muted}`}>
+              Prem per filtrar apunts d’aquest mes
+            </div>
+          )}
         </div>
       )}
 
@@ -150,7 +161,13 @@ export const MonthlyBarChart: React.FC<MonthlyBarChartProps> = ({ data, darkMode
                   key={d.name}
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
-                  onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
+                  onClick={() => {
+                    if (onSelectMonth && (d.Ingressos > 0 || d.Despeses > 0)) {
+                      onSelectMonth(String(d.monthIndex).padStart(2, '0'));
+                    } else {
+                      setHoveredIdx((prev) => (prev === idx ? null : idx));
+                    }
+                  }}
                   className="cursor-pointer"
                 >
                   <rect
