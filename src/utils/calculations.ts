@@ -4,6 +4,7 @@ import type {
   ActWithTotals,
   BarCloseCalculation,
   BarCloseFormState,
+  CashflowPoint,
   CategoryBreakdownItem,
   FilteredSummary,
   KpiBreakdownData,
@@ -15,6 +16,7 @@ import type {
   SortColumn,
   SortDirection,
   TreasuryStats,
+  YearComparison,
 } from '../types/treasury';
 import { formatDateShort, formatEUR, formatNegEUR, formatPosEUR, formatSignedEUR, roundMoney } from './formatters';
 
@@ -225,6 +227,58 @@ export function computeMonthlySeries(yearMovements: Movement[]): MonthlyPoint[] 
   }));
 }
 
+/** Calcula la corba de flux de caixa acumulat mes a mes */
+export function computeCashflowSeries(monthlySeries: MonthlyPoint[]): CashflowPoint[] {
+  return monthlySeries.reduce<CashflowPoint[]>((acc, item, idx) => {
+    const prevCumulative = idx > 0 ? acc[idx - 1].cumulative : 0;
+    const net = roundMoney((Number(item.Ingressos) || 0) - (Number(item.Despeses) || 0));
+    const cumulative = roundMoney(prevCumulative + net);
+    acc.push({
+      name: item.name,
+      monthIndex: item.monthIndex,
+      monthCode: String(item.monthIndex).padStart(2, '0'),
+      net,
+      cumulative,
+      hasActivity: item.Ingressos > 0 || item.Despeses > 0,
+    });
+    return acc;
+  }, []);
+}
+
+function calcDeltaPct(current: number, previous: number): number | null {
+  if (Math.abs(previous) < 0.01) return null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+}
+
+/** Compara l'exercici seleccionat amb l'exercici immediatament anterior */
+export function computeYearComparison(
+  allMovements: Movement[],
+  selectedYear: string
+): YearComparison | null {
+  if (!/^\d{4}$/.test(selectedYear)) return null;
+  const prevYear = String(Number(selectedYear) - 1);
+  const currentMovs = allMovements.filter((m) => (m.date || '').startsWith(selectedYear));
+  const prevMovs = allMovements.filter((m) => (m.date || '').startsWith(prevYear));
+  if (prevMovs.length === 0) {
+    return {
+      prevYear,
+      hasPreviousData: false,
+      saldoDeltaPct: null,
+      ingressosDeltaPct: null,
+      despesesDeltaPct: null,
+    };
+  }
+  const currStats = computeTreasuryStats(currentMovs);
+  const prevStats = computeTreasuryStats(prevMovs);
+  return {
+    prevYear,
+    hasPreviousData: true,
+    saldoDeltaPct: calcDeltaPct(currStats.saldo, prevStats.saldo),
+    ingressosDeltaPct: calcDeltaPct(currStats.ingressos, prevStats.ingressos),
+    despesesDeltaPct: calcDeltaPct(currStats.despeses, prevStats.despeses),
+  };
+}
+
 export function filterMovements(
   yearMovements: Movement[],
   filters: MovementFilters,
@@ -236,6 +290,10 @@ export function filterMovements(
     if (filters.act !== 'tots' && m.act !== filters.act) return false;
     if (filters.event !== 'tots' && (m.esdeveniment || DEFAULT_EVENT_LABEL) !== filters.event) {
       return false;
+    }
+    if (filters.month && filters.month !== 'tots') {
+      const mMonth = (m.date || '').split('-')[1] || '';
+      if (mMonth !== filters.month) return false;
     }
     if (filters.status === 'pagat' && (m.status !== 'pagat' || m.pendingReturn)) return false;
     if (filters.status === 'pendent' && (m.status !== 'pendent' || m.pendingReturn)) return false;

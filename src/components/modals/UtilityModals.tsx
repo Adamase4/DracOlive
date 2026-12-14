@@ -1,5 +1,5 @@
 import React from 'react';
-import { Camera, Cloud, ShieldCheck } from 'lucide-react';
+import { Camera, CheckCircle2, Cloud, Download, ShieldCheck, Sparkles } from 'lucide-react';
 import type { FirebaseConfig, FirebaseStatus, Movement, ThemeClasses } from '../../types/treasury';
 import { isValidReceiptSrc } from '../../utils/validation';
 import { Modal } from '../ui/Modal';
@@ -256,65 +256,138 @@ export const CloudModal: React.FC<{
 export const CaptureReceiptModal: React.FC<{
   open: boolean;
   loading: boolean;
+  ocrEnabled: boolean;
+  ocrProgress: number;
   theme: ThemeClasses;
+  onToggleOcr: (enabled: boolean) => void;
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => Promise<void>;
   onClose: () => void;
-}> = ({ open, loading, theme, onFileUpload, onClose }) => (
-  <Modal open={open} onClose={onClose} title="Capturar Foto de Tiquet" maxWidthClass="max-w-md" theme={theme}>
-    <div className={`p-6 rounded-2xl border-2 border-dashed border-yellow-400/40 space-y-3 text-center ${theme.subCard}`}>
-      <Camera className="w-10 h-10 text-yellow-500 mx-auto" />
+}> = ({ open, loading, ocrEnabled, ocrProgress, theme, onToggleOcr, onFileUpload, onClose }) => (
+  <Modal open={open} onClose={onClose} title="Escàner i captura de tiquets" maxWidthClass="max-w-md" theme={theme}>
+    <div className={`p-6 rounded-2xl border-2 border-dashed border-[#EAB308]/35 space-y-3.5 text-center ${theme.subCard}`}>
+      <Camera className={`w-10 h-10 mx-auto ${theme.accentText}`} />
       <div className="font-bold text-sm">Fes una foto o selecciona un tiquet</div>
-      <p className={`text-xs ${theme.muted}`}>
-        Comprimim automàticament la imatge (~120 KB) i obrim el formulari del nou moviment amb el justificant ja adjuntat.
+      <p className={`text-xs leading-relaxed ${theme.muted}`}>
+        Optimitzem la imatge (~120 KB) i, si actives l’OCR, detectem automàticament import, data i proveïdor al navegador.
       </p>
-      <label className="inline-block px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs cursor-pointer">
-        {loading ? 'Optimitzant imatge...' : 'Seleccionar o fer foto'}
+
+      <label className="inline-flex items-center justify-center gap-2 text-xs cursor-pointer select-none">
         <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={(e) => void onFileUpload(e)}
-          className="hidden"
+          id="ocr-auto-toggle"
+          name="ocrAutoToggle"
+          type="checkbox"
+          checked={ocrEnabled}
+          disabled={loading}
+          onChange={(e) => onToggleOcr(e.target.checked)}
+          className="rounded accent-[#EAB308]"
         />
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <Sparkles className={`w-3.5 h-3.5 ${theme.accentText}`} />
+          <span>Extreure import i data (OCR local)</span>
+        </span>
       </label>
+
+      {loading && (
+        <div className="space-y-1.5 pt-1">
+          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full bg-[#EAB308] rounded-full transition-all duration-200"
+              style={{ width: `${Math.max(12, ocrProgress)}%` }}
+            />
+          </div>
+          <div className={`text-[11px] font-semibold num-tabular ${theme.muted}`}>
+            {ocrEnabled
+              ? `Analitzant text del tiquet... ${ocrProgress}%`
+              : 'Comprimint i pujant imatge...'}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label
+          className={`inline-block px-5 py-2.5 rounded-xl text-xs cursor-pointer transition ${
+            loading ? 'opacity-60 pointer-events-none' : ''
+          } ${theme.primaryBtn}`}
+        >
+          {loading ? 'Processant tiquet...' : 'Seleccionar o fer foto'}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={loading}
+            onChange={(e) => void onFileUpload(e)}
+            className="hidden"
+          />
+        </label>
+      </div>
     </div>
   </Modal>
 );
 
 export const InstallPwaModal: React.FC<{
   open: boolean;
+  canNativeInstall: boolean;
+  isInstalled: boolean;
+  onNativeInstall: () => void;
   theme: ThemeClasses;
   onClose: () => void;
-}> = ({ open, theme, onClose }) => (
+}> = ({ open, canNativeInstall, isInstalled, onNativeInstall, theme, onClose }) => (
   <Modal
     open={open}
     onClose={onClose}
-    title="Instal·lar El Tresor del Drac al Mòbil"
+    title="Instal·lar El Tresor del Drac"
     maxWidthClass="max-w-md"
     theme={theme}
   >
-    <div className="space-y-3 text-xs leading-relaxed">
+    {isInstalled ? (
+      <div className={`p-4 rounded-2xl border flex items-center gap-3 text-xs ${theme.subCard}`}>
+        <CheckCircle2 className={`w-5 h-5 shrink-0 ${theme.incomeText}`} />
+        <div>
+          <div className="font-bold">Aplicació ja instal·lada</div>
+          <p className={`mt-0.5 ${theme.muted}`}>
+            Estàs executant El Tresor del Drac en mode app independent amb suport offline.
+          </p>
+        </div>
+      </div>
+    ) : canNativeInstall ? (
+      <div className={`p-4 rounded-2xl border space-y-3 text-xs ${theme.subCard}`}>
+        <div className="font-bold">Instal·lació directa disponible</div>
+        <p className={theme.muted}>
+          Instal·la l’app amb un sol clic per accedir des de la pantalla d’inici i carregar instantàniament fins i tot sense cobertura.
+        </p>
+        <button
+          type="button"
+          onClick={onNativeInstall}
+          className={`w-full py-2.5 rounded-xl inline-flex items-center justify-center gap-2 text-xs cursor-pointer ${theme.primaryBtn}`}
+        >
+          <Download className="w-4 h-4" />
+          <span>Instal·lar aplicació ara</span>
+        </button>
+      </div>
+    ) : null}
+
+    <div className="space-y-2.5 text-xs leading-relaxed">
       <div className={`p-3.5 rounded-2xl border ${theme.subCard}`}>
-        <div className={`font-extrabold mb-1 ${theme.accentText}`}>📱 iPhone (Safari):</div>
-        <p>
-          Prem la icona de <strong>Compartir</strong> (quadrat amb fletxa cap amunt a baix) i selecciona{' '}
-          <strong>«Afegir a la pantalla d’inici»</strong>.
+        <div className={`font-bold mb-1 ${theme.accentText}`}>iPhone (Safari):</div>
+        <p className={theme.muted}>
+          Prem la icona de <strong className="text-current">Compartir</strong> i selecciona{' '}
+          <strong className="text-current">«Afegir a la pantalla d’inici»</strong>.
         </p>
       </div>
       <div className={`p-3.5 rounded-2xl border ${theme.subCard}`}>
-        <div className={`font-extrabold mb-1 ${theme.emeraldText}`}>🤖 Android (Chrome):</div>
-        <p>
-          Prem el menú <strong>⋮</strong> de dalt a la dreta i toca <strong>«Instal·lar aplicació»</strong> o{' '}
-          <strong>«Afegir a la pantalla d’inici»</strong>.
+        <div className={`font-bold mb-1 ${theme.emeraldText}`}>Android / Escriptori (Chrome):</div>
+        <p className={theme.muted}>
+          Prem el menú <strong className="text-current">⋮</strong> de dalt a la dreta i toca{' '}
+          <strong className="text-current">«Instal·lar aplicació»</strong>.
         </p>
       </div>
     </div>
     <button
       type="button"
       onClick={onClose}
-      className="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#14200f] font-extrabold text-xs cursor-pointer"
+      className={`w-full py-2.5 rounded-xl text-xs cursor-pointer ${theme.secondaryBtn}`}
     >
-      Entesos!
+      Tancar
     </button>
   </Modal>
 );

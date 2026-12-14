@@ -27,6 +27,79 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Atmòsfera radial editorial darrere la capçalera i el Hero */
+.ambient-aurora-dark {
+  background:
+    radial-gradient(62% 48% at 18% -6%, rgba(234, 179, 8, 0.095), transparent 65%),
+    radial-gradient(55% 42% at 84% 4%, rgba(16, 185, 129, 0.075), transparent 68%),
+    radial-gradient(48% 36% at 50% 18%, rgba(234, 179, 8, 0.035), transparent 72%);
+}
+
+.ambient-aurora-light {
+  background:
+    radial-gradient(62% 46% at 18% -8%, rgba(234, 179, 8, 0.09), transparent 65%),
+    radial-gradient(55% 42% at 86% 0%, rgba(22, 48, 32, 0.065), transparent 68%);
+}
+
+/* Malla arquitectònica subtil en Mode Fosc (Obsidian Precision) */
+.obsidian-grid {
+  background-image: radial-gradient(rgba(232, 238, 230, 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 40%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 40%, transparent 100%);
+}
+
+/* Llum especular direccional d'1 px a la vora superior */
+.specular-top {
+  position: relative;
+}
+
+.specular-top::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(234, 179, 8, 0.42) 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(234, 179, 8, 0.35) 65%,
+    transparent
+  );
+  z-index: 2;
+}
+
+/* Halo spotlight reactiu al cursor (només escriptori amb hover, zero re-renders React) */
+.spotlight-surface {
+  position: relative;
+  overflow: hidden;
+}
+
+@media (hover: hover) {
+  .spotlight-surface::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    background: radial-gradient(
+      320px circle at var(--mx, 50%) var(--my, 50%),
+      var(--spot-color, rgba(234, 179, 8, 0.085)),
+      transparent 65%
+    );
+    z-index: 1;
+  }
+
+  .spotlight-surface:hover::after {
+    opacity: 1;
+  }
+}
+
 /* Scrollbar discreta coherent amb el tema actiu */
 .custom-scroll {
   scrollbar-width: thin;
@@ -71,15 +144,70 @@
   }
 }
 
+@keyframes slideOverEnter {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes staggerRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
 .animate-view-enter {
   animation: modalEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.animate-slide-over {
+  animation: slideOverEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-stagger {
+  animation: staggerRise 0.28s cubic-bezier(0.16, 1, 0.3, 1) var(--stagger-delay, 0ms) backwards;
+}
+
+.animate-live-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: livePulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-view-enter,
+  .animate-slide-over,
+  .animate-stagger,
+  .animate-live-ring,
   .animate-pulse,
   .animate-spin {
     animation: none !important;
+  }
+
+  .spotlight-surface::after {
+    display: none !important;
   }
 
   *,

@@ -5,8 +5,11 @@ import {
   buildBarCloseMovements,
   computeActsWithTotals,
   computeBarClose,
+  computeCashflowSeries,
   computeKpiBreakdown,
+  computeMonthlySeries,
   computeTreasuryStats,
+  computeYearComparison,
   filterMovements,
   sortMovements,
 } from '../calculations';
@@ -203,5 +206,141 @@ describe('computeActsWithTotals & filter/sort', () => {
 
     const sortedAsc = sortMovements(filtered, 'amount', 'asc');
     expect(sortedAsc[0].amount).toBeLessThanOrEqual(sortedAsc[sortedAsc.length - 1].amount);
+  });
+
+  it('filtra correctamente por mes (MM)', () => {
+    const movs: Movement[] = [
+      {
+        id: 'm1',
+        date: '2026-03-10',
+        type: 'ingres',
+        concept: 'Març',
+        amount: 200,
+        category: 'Barres',
+        act: 'Acte',
+        paymentMethod: 'Caixa Efectiu',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Tresoreria',
+      },
+      {
+        id: 'm2',
+        date: '2026-05-12',
+        type: 'despesa',
+        concept: 'Maig',
+        amount: 90,
+        category: 'Material',
+        act: 'Acte',
+        paymentMethod: 'Transferència',
+        status: 'pagat',
+        pendingReturn: false,
+        member: 'Tresoreria',
+      },
+    ];
+
+    expect(filterMovements(movs, { ...DEFAULT_FILTERS, month: '03' }, '')).toHaveLength(1);
+    expect(filterMovements(movs, { ...DEFAULT_FILTERS, month: '05' }, '')[0].id).toBe('m2');
+  });
+});
+
+describe('computeCashflowSeries & computeYearComparison', () => {
+  const sampleMovs: Movement[] = [
+    {
+      id: 'a1',
+      date: '2025-04-10',
+      type: 'ingres',
+      concept: 'Subvenció 2025',
+      amount: 1000,
+      category: 'Subvencions',
+      act: 'Acte 2025',
+      paymentMethod: 'Transferència',
+      status: 'pagat',
+      pendingReturn: false,
+      member: 'Tresoreria',
+    },
+    {
+      id: 'a2',
+      date: '2025-04-20',
+      type: 'despesa',
+      concept: 'Pirotècnia 2025',
+      amount: 400,
+      category: 'Pirotècnia',
+      act: 'Acte 2025',
+      paymentMethod: 'Transferència',
+      status: 'pagat',
+      pendingReturn: false,
+      member: 'Tresoreria',
+    },
+    {
+      id: 'b1',
+      date: '2026-01-15',
+      type: 'ingres',
+      concept: 'Quotes 2026',
+      amount: 1200,
+      category: 'Quotes',
+      act: 'General',
+      paymentMethod: 'Transferència',
+      status: 'pagat',
+      pendingReturn: false,
+      member: 'Tresoreria',
+    },
+    {
+      id: 'b2',
+      date: '2026-02-10',
+      type: 'despesa',
+      concept: 'Factura pendent',
+      amount: 200,
+      category: 'Seguretat',
+      act: 'General',
+      paymentMethod: 'Transferència',
+      status: 'pendent',
+      pendingReturn: false,
+      member: 'Tresoreria',
+    },
+    {
+      id: 'b3',
+      date: '2026-02-18',
+      type: 'despesa',
+      concept: 'Avançat membre',
+      amount: 100,
+      category: 'Transport',
+      act: 'General',
+      paymentMethod: 'Avançat per membre',
+      status: 'pagat',
+      pendingReturn: true,
+      member: 'Adán',
+    },
+  ];
+
+  it('calcula saldo neto mensual y saldo acumulado en los 12 meses', () => {
+    const movs2026 = sampleMovs.filter((m) => m.date.startsWith('2026'));
+    const monthly = computeMonthlySeries(movs2026);
+    const series = computeCashflowSeries(monthly);
+    expect(series).toHaveLength(12);
+    expect(series[0].monthCode).toBe('01');
+    expect(series[0].net).toBe(1200);
+    expect(series[0].cumulative).toBe(1200);
+    expect(series[0].hasActivity).toBe(true);
+    expect(series[1].monthCode).toBe('02');
+    expect(series[1].net).toBe(-300);
+    expect(series[1].cumulative).toBe(900);
+    expect(series[2].hasActivity).toBe(false);
+    expect(series[2].cumulative).toBe(900);
+  });
+
+  it('calcula comparativa interanual YoY cuando hay año anterior y gestiona Tots o año sin previos', () => {
+    expect(computeYearComparison(sampleMovs, 'Tots')).toBeNull();
+    const noPrev = computeYearComparison(sampleMovs, '2025');
+    expect(noPrev?.hasPreviousData).toBe(false);
+
+    const yoy = computeYearComparison(sampleMovs, '2026');
+    expect(yoy?.hasPreviousData).toBe(true);
+    expect(yoy?.prevYear).toBe('2025');
+    // 2025 ingressos 1000 -> 2026 ingressos 1200 => +20%
+    expect(yoy?.ingressosDeltaPct).toBeCloseTo(20, 1);
+    // 2025 despeses 400 -> 2026 despeses 300 => -25%
+    expect(yoy?.despesesDeltaPct).toBeCloseTo(-25, 1);
+    // 2025 saldo 600 -> 2026 saldo 900 => +50%
+    expect(yoy?.saldoDeltaPct).toBeCloseTo(50, 1);
   });
 });

@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Undo2 } from 'lucide-react';
 import { INITIAL_ACTS, INITIAL_EVENTS, INITIAL_MOVEMENTS } from './constants/seedData';
 import {
   APP_ID,
@@ -40,6 +40,7 @@ import { MovementsView } from './components/views/MovementsView';
 import { PendingView } from './components/views/PendingView';
 import { PortadaView } from './components/views/PortadaView';
 import { ReportsView } from './components/views/ReportsView';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { useToast } from './hooks/useToast';
 import {
   deleteActDoc,
@@ -80,11 +81,13 @@ import {
   buildRadarSummaryText,
   computeActsWithTotals,
   computeBarClose,
+  computeCashflowSeries,
   computeCategoryBreakdown,
   computeFilteredSummary,
   computeKpiBreakdown,
   computeMonthlySeries,
   computeTreasuryStats,
+  computeYearComparison,
   filterMovements,
   openWhatsAppWithText,
   sortMovements,
@@ -92,6 +95,7 @@ import {
 import { formatEUR, roundMoney, todayIso } from './utils/formatters';
 import { compressReceiptImage } from './utils/image';
 import { readStorageJson, writeMovementsStorageSafe, writeStorageJson } from './utils/localStorageSafe';
+import { runReceiptOcr } from './utils/ocr';
 import {
   buildCsvContent,
   extractRowsFromCsv,
@@ -215,6 +219,8 @@ export default function App() {
   const [copiedId, setCopiedId] = useState<string>('');
   const [uploadingReceipt, setUploadingReceipt] = useState<boolean>(false);
   const [captureLoading, setCaptureLoading] = useState<boolean>(false);
+  const [ocrEnabled, setOcrEnabled] = useState<boolean>(true);
+  const [ocrProgress, setOcrProgress] = useState<number>(0);
 
   // Spotlight
   const [showSpotlightModal, setShowSpotlightModal] = useState<boolean>(false);
@@ -259,7 +265,8 @@ export default function App() {
     description: '',
   });
 
-  const { toastMessage, showToast } = useToast();
+  const { toast, showToast, dismissToast } = useToast();
+  const { canNativeInstall, isInstalled, promptInstall } = usePwaInstall();
   const theme = useMemo(() => getThemeClasses(darkMode), [darkMode]);
 
   // Cooldown timer pel PIN
@@ -738,19 +745,67 @@ export default function App() {
 
   const handleMarkReturned = (mov: Movement) => {
     requireEditPermission(async () => {
+      const previous = { ...mov };
       const updated: Movement = { ...mov, pendingReturn: false, status: 'pagat' };
       setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
-      showToast(`Retorn a ${mov.member} marcat com liquidat`);
+      showToast(`Retorn a ${mov.member} liquidat`, {
+        label: 'Desfer',
+        onClick: async () => {
+          setMovements((prev) => prev.map((m) => (m.id === previous.id ? previous : m)));
+          await saveMovementToCloud(previous);
+          showToast('Canvi desfet');
+        },
+      });
       await saveMovementToCloud(updated);
     });
   };
 
   const handleMarkPaid = (mov: Movement) => {
     requireEditPermission(async () => {
+      const previous = { ...mov };
       const updated: Movement = { ...mov, status: 'pagat' };
       setMovements((prev) => prev.map((m) => (m.id === mov.id ? updated : m)));
-      showToast(`Factura "${mov.concept}" marcada com pagada`);
+      showToast(`Factura "${mov.concept}" pagada`, {
+        label: 'Desfer',
+        onClick: async () => {
+          setMovements((prev) => prev.map((m) => (m.id === previous.id ? previous : m)));
+          await saveMovementToCloud(previous);
+          showToast('Canvi desfet');
+        },
+      });
       await saveMovementToCloud(updated);
+    });
+  };
+
+  const handleBatchSettle = (ids: string[]) => {
+    requireEditPermission(async () => {
+      const idSet = new Set(ids);
+      const affected = movements.filter(
+        (m) => idSet.has(m.id) && m.type === 'despesa' && (m.status === 'pendent' || m.pendingReturn)
+      );
+      if (affected.length === 0) return;
+
+      const snapshots = affected.map((m) => ({ ...m }));
+      const settledMap = new Map(
+        affected.map((m) => [m.id, { ...m, status: 'pagat' as const, pendingReturn: false }])
+      );
+
+      setMovements((prev) => prev.map((m) => settledMap.get(m.id) ?? m));
+      showToast(`Liquidats ${affected.length} apunts en lot`, {
+        label: 'Desfer',
+        onClick: async () => {
+          const revertMap = new Map(snapshots.map((s) => [s.id, s]));
+          setMovements((prev) => prev.map((m) => revertMap.get(m.id) ?? m));
+          for (const prevItem of snapshots) {
+            await saveMovementToCloud(prevItem);
+          }
+          showToast('Liquidació en lot desfeta');
+        },
+      });
+
+      for (const updatedItem of settledMap.values()) {
+        await saveMovementToCloud(updatedItem);
+      }
     });
   };
 
@@ -789,6 +844,7 @@ export default function App() {
     e.target.value = '';
     if (!file) return;
     setCaptureLoading(true);
+    setOcrProgress(0);
     try {
       const compressed = await compressReceiptImage(file);
       const uploaded = await uploadReceiptWithFallback(
@@ -796,22 +852,49 @@ export default function App() {
         compressed.blob,
         compressed.dataUrl
       );
+
+      let ocrConcept = '';
+      let ocrAmount = '';
+      let ocrDate = '';
+      let ocrCategory: string | undefined;
+
+      if (ocrEnabled) {
+        try {
+          const parsed = await runReceiptOcr(compressed.blob, setOcrProgress);
+          ocrConcept = parsed.concept;
+          ocrAmount = parsed.amount;
+          ocrDate = parsed.date;
+          ocrCategory = parsed.suggestedCategory;
+        } catch (ocrErr) {
+          console.warn('OCR no disponible, continuant amb la imatge adjuntada:', ocrErr);
+        }
+      }
+
       const fileNameClean = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ').trim();
       setShowCaptureModal(false);
       openNewMovementModal({
         type: 'despesa',
-        concept: fileNameClean ? `Tiquet: ${fileNameClean}` : 'Tiquet adjuntat',
+        date: ocrDate || todayIso(),
+        amount: ocrAmount,
+        category: ocrCategory || 'Pirotècnia',
+        concept: ocrConcept || (fileNameClean ? `Tiquet: ${fileNameClean}` : 'Tiquet adjuntat'),
         receiptImage: uploaded.receiptImage,
         receiptStoragePath: uploaded.receiptStoragePath,
-        notes: uploaded.storedInCloud
+        notes: ocrAmount
+          ? 'Dades detectades automàticament amb OCR local (revisa abans de desar)'
+          : uploaded.storedInCloud
           ? 'Justificant pujat a Firebase Storage'
           : 'Justificant capturat i comprimit automàticament',
       });
+      if (ocrAmount) {
+        showToast(`OCR completat: detectats ${ocrAmount} €`);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Error llegint la imatge del tiquet';
       showToast(msg);
     } finally {
       setCaptureLoading(false);
+      setOcrProgress(0);
     }
   };
 
@@ -990,7 +1073,8 @@ export default function App() {
       activeFilters.act !== 'tots' ||
       activeFilters.event !== 'tots' ||
       activeFilters.status !== 'tots' ||
-      activeFilters.payment !== 'tots',
+      activeFilters.payment !== 'tots' ||
+      activeFilters.month !== 'tots',
     [sanitizedSearch, activeFilters]
   );
 
@@ -1012,6 +1096,14 @@ export default function App() {
     [selectedMovementId, movements]
   );
 
+  const selectedMovementIndex = useMemo(
+    () =>
+      selectedMovementId
+        ? sortedMovementsList.findIndex((m) => m.id === selectedMovementId)
+        : -1,
+    [selectedMovementId, sortedMovementsList]
+  );
+
   const categoryBreakdown = useMemo(
     () => computeCategoryBreakdown(yearFilteredMovements),
     [yearFilteredMovements]
@@ -1020,6 +1112,13 @@ export default function App() {
   const monthlySeries = useMemo(
     () => computeMonthlySeries(yearFilteredMovements),
     [yearFilteredMovements]
+  );
+
+  const cashflowSeries = useMemo(() => computeCashflowSeries(monthlySeries), [monthlySeries]);
+
+  const yearComparison = useMemo(
+    () => computeYearComparison(movements, selectedYear),
+    [movements, selectedYear]
   );
 
   const actsWithTotals = useMemo(
@@ -1062,6 +1161,7 @@ export default function App() {
         event: preset.event || 'tots',
         status: preset.status || 'tots',
         payment: preset.payment || 'tots',
+        month: preset.month || 'tots',
       });
       setActiveKpiBreakdown(null);
       setActiveTab('moviments');
@@ -1111,16 +1211,21 @@ export default function App() {
     showToast('Còpia integral (.json) descarregada');
   };
 
-  const handleExportCSV = () => {
-    const csvContent = buildCsvContent(sortedMovementsList);
+  const handleExportCSV = (subset?: Movement[]) => {
+    const listToExport = subset && subset.length > 0 ? subset : sortedMovementsList;
+    const csvContent = buildCsvContent(listToExport);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `tresor-del-drac-${selectedYear}.csv`;
+    a.download = `tresor-del-drac-${selectedYear}${subset ? '-seleccio' : ''}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Full de càlcul (.csv) exportat amb protecció de cel·les');
+    showToast(
+      subset
+        ? `Exportats ${subset.length} apunts seleccionats (.csv)`
+        : 'Full de càlcul (.csv) exportat amb protecció de cel·les'
+    );
   };
 
   const processSpreadsheetFile = async (file: File) => {
@@ -1358,26 +1463,46 @@ export default function App() {
     <div
       className={`min-h-dvh w-full relative overflow-x-hidden transition-colors duration-300 ${theme.bg} pb-24 md:pb-10`}
     >
-      {/* Llum ambiental minimalista en escriptori fosc */}
-      {darkMode && (
+      {/* Atmòsfera editorial superior i malla arquitectònica subtil (Obsidian Precision) */}
+      <div
+        className="fixed inset-0 pointer-events-none overflow-hidden z-0 no-print"
+        aria-hidden="true"
+      >
         <div
-          className="hidden md:block fixed inset-0 pointer-events-none overflow-hidden z-0 no-print"
-          aria-hidden="true"
-        >
-          <div className="absolute -top-40 left-1/4 w-[520px] h-[520px] rounded-full bg-emerald-500/[0.035] blur-[120px]" />
-          <div className="absolute top-1/4 -right-32 w-[420px] h-[420px] rounded-full bg-[#EAB308]/[0.03] blur-[120px]" />
-        </div>
-      )}
+          className={`absolute inset-x-0 top-0 h-[560px] ${
+            darkMode ? 'ambient-aurora-dark' : 'ambient-aurora-light'
+          }`}
+        />
+        {darkMode && <div className="hidden md:block absolute inset-0 obsidian-grid" />}
+      </div>
 
-      {/* Notificació flotant (Toast) */}
-      {toastMessage && (
+      {/* Notificació flotant (Toast) amb acció Desfer (Undo) opcional */}
+      {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 sm:top-20 right-3 sm:right-4 z-50 max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-yellow-400 to-amber-300 text-[#14200f] font-extrabold text-xs sm:text-sm shadow-[0_12px_32px_rgba(250,204,21,0.35)] border border-yellow-200 animate-view-enter no-print"
+          className={`fixed top-16 sm:top-20 right-3 sm:right-4 z-50 max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 px-4 py-2.5 rounded-2xl border text-xs sm:text-sm shadow-2xl animate-view-enter no-print specular-top ${
+            darkMode
+              ? 'bg-[#141D17] border-[#EAB308]/35 text-[#F4F6F3]'
+              : 'bg-[#163020] border-[#163020] text-white'
+          }`}
         >
-          <Sparkles className="w-4 h-4 shrink-0" />
-          <span className="truncate">{toastMessage}</span>
+          <Sparkles className="w-4 h-4 text-[#EAB308] shrink-0" />
+          <span className="font-semibold truncate">{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                const fn = toast.action?.onClick;
+                dismissToast();
+                void fn?.();
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] text-[#0D130F] font-bold text-xs cursor-pointer shrink-0 transition"
+            >
+              <Undo2 className="w-3 h-3" />
+              <span>{toast.action.label}</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1461,10 +1586,13 @@ export default function App() {
                 selectedYear={selectedYear}
                 stats={stats}
                 monthlySeries={monthlySeries}
+                cashflowSeries={cashflowSeries}
                 categoryBreakdown={categoryBreakdown}
+                yearComparison={yearComparison}
                 onOpenKpiBreakdown={setActiveKpiBreakdown}
                 onOpenBarClose={() => requireEditPermission(() => setShowBarCloseModal(true))}
                 onShareWhatsApp={handleShareRadarWhatsApp}
+                onDrilldownMovements={openMovementsBreakdown}
               />
             </Suspense>
           )}
@@ -1497,6 +1625,7 @@ export default function App() {
               onNewMovement={() => openNewMovementModal()}
               onImportSpreadsheet={handleImportSpreadsheet}
               onExportCsv={handleExportCSV}
+              onBatchSettle={handleBatchSettle}
             />
           )}
 
@@ -1527,10 +1656,13 @@ export default function App() {
 
           {activeTab === 'informes' && (
             <ReportsView
+              darkMode={darkMode}
               theme={theme}
               selectedYear={selectedYear}
               stats={stats}
               actsWithTotals={actsWithTotals}
+              monthlySeries={monthlySeries}
+              categoryBreakdown={categoryBreakdown}
               fbStatus={effectiveFbStatus}
               onShareWhatsApp={handleShareRadarWhatsApp}
               onExportJson={handleExportJSON}
@@ -1564,6 +1696,28 @@ export default function App() {
         movement={selectedMovement}
         darkMode={darkMode}
         theme={theme}
+        positionLabel={
+          selectedMovementIndex >= 0
+            ? `${selectedMovementIndex + 1} / ${sortedMovementsList.length}`
+            : undefined
+        }
+        canPrev={selectedMovementIndex > 0}
+        canNext={
+          selectedMovementIndex >= 0 && selectedMovementIndex < sortedMovementsList.length - 1
+        }
+        onPrev={() => {
+          if (selectedMovementIndex > 0) {
+            setSelectedMovementId(sortedMovementsList[selectedMovementIndex - 1].id);
+          }
+        }}
+        onNext={() => {
+          if (
+            selectedMovementIndex >= 0 &&
+            selectedMovementIndex < sortedMovementsList.length - 1
+          ) {
+            setSelectedMovementId(sortedMovementsList[selectedMovementIndex + 1].id);
+          }
+        }}
         onClose={() => setSelectedMovementId(null)}
         onOpenInLedger={openMovementsBreakdown}
         onEdit={openEditMovementModal}
@@ -1675,13 +1829,25 @@ export default function App() {
       <CaptureReceiptModal
         open={showCaptureModal}
         loading={captureLoading}
+        ocrEnabled={ocrEnabled}
+        ocrProgress={ocrProgress}
         theme={theme}
+        onToggleOcr={setOcrEnabled}
         onFileUpload={handleCaptureReceiptUpload}
         onClose={() => setShowCaptureModal(false)}
       />
 
       <InstallPwaModal
         open={showInstallModal}
+        canNativeInstall={canNativeInstall}
+        isInstalled={isInstalled}
+        onNativeInstall={async () => {
+          const res = await promptInstall();
+          if (res === 'accepted') {
+            setShowInstallModal(false);
+            showToast('Aplicació instal·lada correctament!');
+          }
+        }}
         theme={theme}
         onClose={() => setShowInstallModal(false)}
       />

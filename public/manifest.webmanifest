@@ -3,10 +3,13 @@
   "short_name": "Tresor Drac",
   "description": "Portal de tresoreria per a la gestió econòmica integral de la colla.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#060c05",
-  "theme_color": "#060c05",
+  "orientation": "portrait-primary",
+  "background_color": "#090c0a",
+  "theme_color": "#090c0a",
   "lang": "ca",
+  "categories": ["finance", "productivity"],
   "icons": [
     {
       "src": "/favicon.svg",
